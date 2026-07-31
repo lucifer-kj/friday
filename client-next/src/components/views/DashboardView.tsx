@@ -162,7 +162,8 @@ export function DashboardView({
     setInputValue("");
   };
 
-  const handleTouchStart = (e: React.SyntheticEvent) => {
+  const handleTouchStart = (e: React.TouchEvent) => {
+    e.preventDefault();
     e.stopPropagation();
     triggerOrbAction();
   };
@@ -252,10 +253,9 @@ export function DashboardView({
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 min-h-0">
         {/* Orb */}
         <div
-          className={`relative flex items-center justify-center cursor-pointer touch-none active:scale-[0.97] transition-all duration-300 ${
+          className={`relative flex items-center justify-center cursor-pointer active:scale-[0.97] transition-all duration-300 ${
             isHomeState ? "mb-8 w-72 sm:w-96 h-72 sm:h-96" : "mb-2 w-40 sm:w-48 h-40 sm:h-48"
           }`}
-          onClick={triggerOrbAction}
           onTouchStart={handleTouchStart}
           title="Click or Hold Spacebar to Speak"
         >

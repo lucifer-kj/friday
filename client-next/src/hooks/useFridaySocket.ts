@@ -371,6 +371,7 @@ export function useFridaySocket(): UseFridaySocketReturn {
   );
 
   const [liveTranscript, setLiveTranscript] = useState("");
+  const liveTranscriptRef = useRef<string>("");
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
 
@@ -402,28 +403,33 @@ export function useFridaySocket(): UseFridaySocketReturn {
           for (let i = 0; i < event.results.length; i++) {
             currentText += event.results[i][0].transcript;
           }
+          liveTranscriptRef.current = currentText;
           setLiveTranscript(currentText);
         };
 
         recognition.onerror = (err: any) => {
           console.warn("[SpeechRecognition error]:", err);
+          if (err.error !== "no-speech") {
+            setOrbState("idle");
+          }
+        };
+
+        recognition.onend = () => {
+          // If ended while still in listening state and no transcript captured, return to idle
+          if (recognitionRef.current === recognition) {
+            recognitionRef.current = null;
+          }
         };
 
         recognition.start();
         recognitionRef.current = recognition;
       } catch (err) {
         console.warn("[SpeechRecognition failed to start]:", err);
+        setOrbState("idle");
       }
+    } else {
+      console.warn("[SpeechRecognition API not available in this browser]");
     }
-
-    // MediaRecorder for mic access indicator
-    navigator.mediaDevices?.getUserMedia({ audio: true }).then((stream) => {
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-      recorder.start();
-    }).catch((err) => {
-      console.warn("[GetUserMedia error]:", err);
-    });
   }, [stopAudio]);
 
   const stopListening = useCallback(() => {
@@ -434,29 +440,21 @@ export function useFridaySocket(): UseFridaySocketReturn {
       } catch {}
       recognitionRef.current = null;
     }
-    if (mediaRecorderRef.current) {
-      try {
-        mediaRecorderRef.current.stop();
-        mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
-      } catch {}
-      mediaRecorderRef.current = null;
-    }
 
-    // Send the captured transcript if available
-    setLiveTranscript((finalText) => {
-      if (finalText.trim()) {
-        sendTurn(finalText.trim());
-      } else {
-        setOrbState("idle");
-      }
-      return finalText;
-    });
-  }, [sendTurn]);
+    const finalText = liveTranscriptRef.current || liveTranscript;
+    if (finalText.trim()) {
+      sendTurn(finalText.trim());
+    } else {
+      setOrbState("idle");
+    }
+    setLiveTranscript("");
+    liveTranscriptRef.current = "";
+  }, [sendTurn, liveTranscript]);
 
   const toggleListening = useCallback(() => {
     if (orbState === "listening") {
       stopListening();
-    } else if (orbState === "idle") {
+    } else {
       startListening();
     }
   }, [orbState, startListening, stopListening]);

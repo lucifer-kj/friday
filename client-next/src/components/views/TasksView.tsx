@@ -183,28 +183,31 @@ export function TasksView() {
   });
 
   return (
-    <div className="w-full max-w-5xl mx-auto p-6 md:p-12 font-sans bg-[#f5f5f5] text-[#0c0a09] space-y-8">
+    <div className="w-full max-w-5xl mx-auto p-6 md:p-12 font-sans bg-[#09090b] text-[#fafafa] space-y-8 select-none">
+      {/* Background Ambient Radial Cyan Aura */}
+      <div className="absolute top-12 left-1/4 w-[500px] h-[500px] bg-cyan-950/10 rounded-full blur-[120px] pointer-events-none z-0" />
+
       {/* Header Section */}
-      <div className="border-b border-[#e7e5e4] pb-6">
+      <div className="relative z-10 border-b border-white/5 pb-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="text-xs uppercase tracking-widest text-[#777169] font-semibold mb-2">
+            <div className="text-xs uppercase tracking-widest text-[#a8c8e8] font-semibold mb-2">
               Task Scheduler // Background Processes
             </div>
-            <h1 className="text-4xl font-serif font-light text-[#0c0a09] tracking-tight">
+            <h1 className="text-4xl font-serif font-light text-white tracking-tight">
               Task Execution Engine
             </h1>
           </div>
           <div className="flex items-center gap-3">
             <button
               onClick={fetchTasks}
-              className="text-xs px-4 py-2 bg-[#f0efed] hover:bg-[#e7e5e4] border border-[#e7e5e4] text-[#0c0a09] rounded-full uppercase tracking-wider font-semibold transition-all"
+              className="text-xs px-4 py-2 bg-white/5 border border-white/10 hover:bg-white hover:text-black text-white rounded-full uppercase tracking-wider font-semibold transition-all"
             >
               Refresh List
             </button>
             <button
               onClick={handleClearAllTasks}
-              className="text-xs px-4 py-2 bg-[#292524] hover:bg-[#0c0a09] text-white rounded-full uppercase tracking-wider font-semibold transition-all"
+              className="text-xs px-4 py-2 bg-[#292524] hover:bg-white hover:text-black border border-white/10 text-white rounded-full uppercase tracking-wider font-semibold transition-all"
             >
               Clear Logs
             </button>
@@ -213,9 +216,9 @@ export function TasksView() {
 
         {/* Status Action Banner Notice */}
         {actionNotice && (
-          <div className="mt-4 p-3 bg-white border border-[#e7e5e4] text-xs text-[#0c0a09] uppercase tracking-wider font-semibold flex justify-between items-center rounded-xl">
+          <div className="mt-4 p-3 bg-white/5 border border-white/5 text-xs text-white uppercase tracking-wider font-semibold flex justify-between items-center rounded-xl backdrop-blur-md">
             <span>{actionNotice}</span>
-            <button onClick={() => setActionNotice(null)} className="text-[#777169] hover:text-[#0c0a09] font-bold">
+            <button onClick={() => setActionNotice(null)} className="text-[#a7e5d3] hover:text-cyan-300 font-bold">
               [X]
             </button>
           </div>
@@ -223,61 +226,61 @@ export function TasksView() {
       </div>
 
       {/* Summary Metrics Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="p-4 bg-white border border-[#e7e5e4] rounded-xl shadow-sm">
-          <div className="text-[10px] text-[#777169] uppercase font-semibold">TOTAL TASKS</div>
-          <div className="text-2xl font-serif font-light text-[#0c0a09] mt-1">{totalCount}</div>
+      <div className="relative z-10 grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="p-4 bg-white/5 border border-white/5 rounded-xl shadow-lg backdrop-blur-md">
+          <div className="text-[10px] text-zinc-400 uppercase font-semibold">TOTAL TASKS</div>
+          <div className="text-2xl font-serif font-light text-white mt-1">{totalCount}</div>
         </div>
-        <div className="p-4 bg-white border border-[#e7e5e4] rounded-xl shadow-sm">
-          <div className="text-[10px] text-[#777169] uppercase font-semibold">IN PROGRESS</div>
-          <div className="text-2xl font-serif font-light text-[#0c0a09] mt-1">{inProgressCount}</div>
+        <div className="p-4 bg-white/5 border border-white/5 rounded-xl shadow-lg backdrop-blur-md">
+          <div className="text-[10px] text-zinc-400 uppercase font-semibold">IN PROGRESS</div>
+          <div className="text-2xl font-serif font-light text-white mt-1">{inProgressCount}</div>
         </div>
-        <div className="p-4 bg-white border border-[#e7e5e4] rounded-xl shadow-sm">
-          <div className="text-[10px] text-[#777169] uppercase font-semibold">PENDING</div>
-          <div className="text-2xl font-serif font-light text-[#0c0a09] mt-1">{pendingCount}</div>
+        <div className="p-4 bg-white/5 border border-white/5 rounded-xl shadow-lg backdrop-blur-md">
+          <div className="text-[10px] text-zinc-400 uppercase font-semibold">PENDING</div>
+          <div className="text-2xl font-serif font-light text-white mt-1">{pendingCount}</div>
         </div>
-        <div className="p-4 bg-white border border-[#e7e5e4] rounded-xl shadow-sm">
-          <div className="text-[10px] text-[#777169] uppercase font-semibold">COMPLETED</div>
-          <div className="text-2xl font-serif font-light text-[#0c0a09] mt-1">{completedCount}</div>
+        <div className="p-4 bg-white/5 border border-white/5 rounded-xl shadow-lg backdrop-blur-md">
+          <div className="text-[10px] text-zinc-400 uppercase font-semibold">COMPLETED</div>
+          <div className="text-2xl font-serif font-light text-white mt-1">{completedCount}</div>
         </div>
       </div>
 
       {/* Section: Task Creation Form */}
-      <div className="p-6 bg-white border border-[#e7e5e4] rounded-xl space-y-4 shadow-sm">
-        <div className="border-b border-[#e7e5e4] pb-3">
-          <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">[ Create New Task ]</span>
+      <div className="relative z-10 p-6 bg-white/5 border border-white/5 rounded-xl space-y-4 shadow-lg backdrop-blur-md hover:border-white/10 transition-all duration-350">
+        <div className="border-b border-white/5 pb-3">
+          <span className="text-xs font-semibold text-white uppercase tracking-wider">[ Create New Task ]</span>
         </div>
 
         <form onSubmit={handleCreateTask} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="md:col-span-2 space-y-2">
-              <label className="text-xs text-[#777169] uppercase font-semibold block">Task Title *</label>
+              <label className="text-xs text-zinc-400 uppercase font-semibold block">Task Title *</label>
               <input
                 type="text"
                 required
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="e.g. Run database indexing and cache refresh"
-                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+                className="w-full text-sm bg-black/40 border border-white/10 rounded-lg text-white p-3 focus:outline-none focus:border-cyan-500 transition-all"
               />
             </div>
             <div className="space-y-2">
-              <label className="text-xs text-[#777169] uppercase font-semibold block">Priority</label>
+              <label className="text-xs text-zinc-400 uppercase font-semibold block">Priority</label>
               <select
                 value={newPriority}
                 onChange={(e) => setNewPriority(Number(e.target.value))}
-                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+                className="w-full text-sm bg-black/40 border border-white/10 rounded-lg text-white p-3 focus:outline-none focus:border-cyan-500 transition-all"
               >
-                <option value={1}>P1 - Low</option>
-                <option value={2}>P2 - Normal</option>
-                <option value={3}>P3 - High</option>
-                <option value={4}>P4 - Critical</option>
+                <option value={1} className="bg-[#09090b]">P1 - Low</option>
+                <option value={2} className="bg-[#09090b]">P2 - Normal</option>
+                <option value={3} className="bg-[#09090b]">P3 - High</option>
+                <option value={4} className="bg-[#09090b]">P4 - Critical</option>
               </select>
             </div>
           </div>
 
           <div className="space-y-2">
-            <label className="text-xs text-[#777169] uppercase font-semibold block">
+            <label className="text-xs text-zinc-400 uppercase font-semibold block">
               Checklist Steps (Optional - One Per Line)
             </label>
             <textarea
@@ -285,7 +288,7 @@ export function TasksView() {
               value={newStepsText}
               onChange={(e) => setNewStepsText(e.target.value)}
               placeholder={"Step 1: Validate payload schema\nStep 2: Execute transformation pipeline\nStep 3: Verify output integrity"}
-              className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] resize-none transition-all"
+              className="w-full text-sm bg-black/40 border border-white/10 rounded-lg text-white p-3 focus:outline-none focus:border-cyan-500 resize-none transition-all"
             />
           </div>
 
@@ -293,7 +296,7 @@ export function TasksView() {
             <button
               type="submit"
               disabled={isSubmitting || !newTitle.trim()}
-              className="px-6 py-2.5 bg-[#292524] hover:bg-[#0c0a09] text-white text-xs font-semibold uppercase tracking-wider rounded-full transition-colors disabled:opacity-40"
+              className="px-6 py-2.5 bg-white/5 border border-white/10 text-white text-xs font-semibold uppercase tracking-wider rounded-full hover:bg-white hover:text-black transition-all disabled:opacity-40"
             >
               {isSubmitting ? "Creating..." : "Submit Task"}
             </button>
@@ -302,9 +305,9 @@ export function TasksView() {
       </div>
 
       {/* Section: Task List & Step-by-Step Checklist */}
-      <div className="p-6 bg-white border border-[#e7e5e4] rounded-xl space-y-4 shadow-sm">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e7e5e4] pb-3">
-          <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">[ Task Execution Queue ]</span>
+      <div className="relative z-10 p-6 bg-white/5 border border-white/5 rounded-xl space-y-4 shadow-lg backdrop-blur-md hover:border-white/10 transition-all duration-350">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-3">
+          <span className="text-xs font-semibold text-white uppercase tracking-wider">[ Task Execution Queue ]</span>
 
           {/* Filter tabs */}
           <div className="flex items-center gap-1.5 text-xs">
@@ -315,7 +318,7 @@ export function TasksView() {
                 className={`px-3 py-1.5 uppercase font-semibold rounded-full border transition-all ${
                   statusFilter === f
                     ? "bg-[#292524] text-white border-transparent shadow-sm"
-                    : "bg-[#f0efed] text-[#4e4e4e] border-transparent hover:bg-[#e7e5e4]"
+                    : "bg-white/5 text-zinc-400 border-white/10 hover:bg-white/10"
                 }`}
               >
                 {f}
@@ -326,19 +329,19 @@ export function TasksView() {
 
         {/* Loading / Error States */}
         {loading && tasks.length === 0 && (
-          <div className="p-6 text-center text-xs text-[#777169] uppercase font-semibold">
+          <div className="p-6 text-center text-xs text-zinc-400 uppercase font-semibold">
             Fetching task data from engine...
           </div>
         )}
 
         {errorMsg && (
-          <div className="p-3 bg-red-50 border border-red-200 text-xs text-red-600 rounded-lg font-semibold uppercase">
+          <div className="p-3 bg-red-950/30 border border-red-500/30 text-xs text-red-400 rounded-lg font-semibold uppercase">
             System Error: {errorMsg}
           </div>
         )}
 
         {!loading && filteredTasks.length === 0 && (
-          <div className="p-8 text-center border border-dashed border-[#e7e5e4] rounded-xl text-xs text-[#777169] uppercase font-semibold">
+          <div className="p-8 text-center border border-dashed border-white/5 rounded-xl text-xs text-zinc-500 uppercase font-semibold">
             No tasks found matching filter [{statusFilter}]
           </div>
         )}
@@ -354,31 +357,31 @@ export function TasksView() {
             return (
               <div
                 key={task.id}
-                className="p-5 bg-[#fafafa] border border-[#e7e5e4] rounded-xl space-y-4 hover:shadow-sm transition-all"
+                className="p-5 bg-black/40 border border-white/5 rounded-xl space-y-4 hover:border-white/10 hover:bg-black/60 transition-all duration-350"
               >
                 {/* Task Header Row */}
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-xs px-2.5 py-0.5 bg-[#f0efed] text-[#0c0a09] font-bold rounded-full border border-[#e7e5e4]">
+                    <span className="text-xs px-2.5 py-0.5 bg-white/5 text-white font-bold rounded-full border border-white/10">
                       #{task.id}
                     </span>
-                    <span className="text-xs px-2.5 py-0.5 bg-white border border-[#e7e5e4] text-[#777169] rounded-full font-semibold">
+                    <span className="text-xs px-2.5 py-0.5 bg-black/40 border border-white/5 text-zinc-400 rounded-full font-semibold">
                       P{task.priority || 2}
                     </span>
-                    <span className="text-base font-semibold text-[#0c0a09]">
+                    <span className="text-base font-semibold text-white">
                       {task.title}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-3">
-                    <span className="text-xs uppercase px-2.5 py-0.5 bg-[#f0efed] border border-[#e7e5e4] rounded-full text-[#4e4e4e] font-semibold">
+                    <span className="text-xs uppercase px-2.5 py-0.5 bg-white/5 border border-white/5 rounded-full text-zinc-300 font-semibold">
                       {task.status}
                     </span>
 
                     {!isFinished && (
                       <button
                         onClick={() => handleCancelTask(task.id)}
-                        className="text-xs px-3 py-1 bg-white border border-[#e7e5e4] text-[#4e4e4e] hover:bg-[#292524] hover:text-white rounded-full uppercase tracking-wider font-semibold transition-all"
+                        className="text-xs px-3 py-1 bg-white/5 border border-white/10 text-zinc-300 hover:bg-white hover:text-black rounded-full uppercase tracking-wider font-semibold transition-all"
                       >
                         Cancel
                       </button>
@@ -387,7 +390,7 @@ export function TasksView() {
                 </div>
 
                 {/* Metadata Row */}
-                <div className="text-[10px] text-[#777169] font-semibold flex justify-between border-t border-[#e7e5e4] pt-2">
+                <div className="text-[10px] text-zinc-500 font-semibold flex justify-between border-t border-white/5 pt-2">
                   <span>CREATED: {task.created_at ? new Date(task.created_at).toLocaleString() : "N/A"}</span>
                   {steps.length > 0 && (
                     <span>
@@ -398,11 +401,11 @@ export function TasksView() {
 
                 {/* Step Checklist Progress Bar & Items */}
                 {steps.length > 0 && (
-                  <div className="space-y-3 pt-3 border-t border-[#e7e5e4]">
+                  <div className="space-y-3 pt-3 border-t border-white/5">
                     {/* Progress Bar */}
-                    <div className="w-full bg-[#f0efed] h-2 rounded-full overflow-hidden">
+                    <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-[#292524] transition-all duration-300 rounded-full"
+                        className="h-full bg-cyan-400 transition-all duration-300 rounded-full"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
@@ -424,19 +427,19 @@ export function TasksView() {
                             key={step.step_id || idx}
                             className={`text-xs p-2.5 rounded-lg border flex items-center justify-between transition-all ${
                               stepDone
-                                ? "bg-white border-[#e7e5e4] text-[#a8a29e] line-through"
+                                ? "bg-white/5 border-white/5 text-zinc-500 line-through"
                                 : stepActive
-                                ? "bg-[#f0efed] border-[#292524] text-[#0c0a09] font-semibold"
+                                ? "bg-white/10 border-cyan-500/30 text-cyan-300 font-semibold"
                                 : stepFailed
-                                ? "bg-red-50 border-red-200 text-red-600"
-                                : "bg-white border-[#e7e5e4] text-[#4e4e4e]"
+                                ? "bg-red-950/20 border-red-900/30 text-red-400"
+                                : "bg-black/20 border-white/5 text-zinc-400"
                             }`}
                           >
                             <div className="flex items-center gap-2">
                               <span className="font-bold">{symbol}</span>
                               <span>{step.title}</span>
                             </div>
-                            <span className="text-[9px] uppercase font-mono text-[#777169]">
+                            <span className="text-[9px] uppercase font-mono text-zinc-500">
                               {step.status}
                             </span>
                           </div>

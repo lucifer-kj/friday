@@ -71,40 +71,40 @@ export function SidebarNav({
   return (
     <>
       {/* Mobile Top App Bar (visible < md) */}
-      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-[#fafafa] border-b border-[#e7e5e4] w-full z-40 shrink-0 select-none">
+      <div className="md:hidden flex items-center justify-between px-4 py-3 bg-zinc-950/70 border-b border-zinc-900/60 w-full z-40 shrink-0 select-none backdrop-blur-md">
         <div className="flex items-center gap-2">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#292524]" />
-          <span className="font-serif text-xl font-light tracking-wide text-[#0c0a09]">
+          <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
+          <span className="font-serif text-xl font-light tracking-wide text-white">
             Friday
           </span>
         </div>
         <button
           onClick={() => setMobileOpen((prev) => !prev)}
-          className="p-2 rounded-full bg-white text-[#4e4e4e] hover:text-[#0c0a09] border border-[#e7e5e4] active:scale-95"
+          className="p-2 rounded-full bg-zinc-900/80 text-zinc-300 hover:text-white border border-zinc-800/60 active:scale-95"
           aria-label="Toggle navigation menu"
         >
-          {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          {mobileOpen ? <X className="w-5 h-5 text-cyan-400" /> : <Menu className="w-5 h-5" />}
         </button>
       </div>
 
       {/* Mobile Fullscreen Slide-over Backdrop */}
       {mobileOpen && (
         <div
-          className="md:hidden fixed inset-0 bg-[#0c0a09]/30 backdrop-blur-sm z-50 flex flex-col font-sans"
+          className="md:hidden fixed inset-0 bg-black/60 backdrop-blur-md z-50 flex flex-col font-sans"
           onClick={() => setMobileOpen(false)}
         >
           <div
-            className="w-4/5 max-w-xs h-full bg-[#fafafa] border-r border-[#e7e5e4] p-5 flex flex-col justify-between shadow-xl"
+            className="w-4/5 max-w-xs h-full bg-zinc-950/90 border-r border-zinc-900/85 p-5 flex flex-col justify-between shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div>
-              <div className="flex items-center justify-between pb-4 border-b border-[#e7e5e4]">
-                <span className="font-serif text-2xl font-light text-[#0c0a09] tracking-wide">
+              <div className="flex items-center justify-between pb-4 border-b border-zinc-900">
+                <span className="font-serif text-2xl font-light text-white tracking-wide">
                   Friday
                 </span>
                 <button
                   onClick={() => setMobileOpen(false)}
-                  className="p-1 rounded-full text-[#777169] hover:text-[#0c0a09]"
+                  className="p-1 rounded-full text-zinc-400 hover:text-white"
                 >
                   <X className="w-5 h-5" />
                 </button>
@@ -120,11 +120,11 @@ export function SidebarNav({
                       onClick={() => handleSelectTab(tab.id)}
                       className={`w-full text-left font-sans text-sm tracking-wide py-2.5 px-4 rounded-full transition-all flex items-center gap-3 ${
                         active
-                          ? "bg-[#292524] text-white font-medium shadow-sm"
-                          : "text-[#4e4e4e] hover:text-[#0c0a09] hover:bg-[#f0efed]"
+                          ? "bg-white/10 text-cyan-300 font-medium border-l-2 border-cyan-400 shadow-sm"
+                          : "text-zinc-400 hover:text-white hover:bg-white/5"
                       }`}
                     >
-                      <Icon className={`w-4 h-4 ${active ? "text-white" : "text-[#777169]"}`} />
+                      <Icon className={`w-4 h-4 ${active ? "text-cyan-400" : "text-zinc-400"}`} />
                       <span>{tab.label}</span>
                     </button>
                   );
@@ -132,8 +132,8 @@ export function SidebarNav({
               </nav>
             </div>
 
-            <div className="pt-4 border-t border-[#e7e5e4] text-[11px] text-[#a8a29e] uppercase tracking-widest font-mono">
-              FRIDAY 2.0 // ElevenLabs Theme
+            <div className="pt-4 border-t border-zinc-900 text-[11px] text-zinc-600 uppercase tracking-widest font-mono">
+              FRIDAY 2.0 // Glassmorphism Theme
             </div>
           </div>
         </div>
@@ -141,25 +141,25 @@ export function SidebarNav({
 
       {/* Desktop Sidebar (visible >= md) */}
       <aside
-        className={`hidden md:flex h-full flex-col bg-[#fafafa] text-[#4e4e4e] font-sans select-none transition-all duration-200 ease-in-out border-r border-[#e7e5e4] z-30 shrink-0 ${
+        className={`hidden md:flex h-full flex-col bg-zinc-950/40 text-zinc-400 font-sans select-none transition-all duration-200 ease-in-out border-r border-zinc-900/60 z-30 shrink-0 backdrop-blur-lg ${
           isCollapsed ? "w-16" : "w-56"
         }`}
       >
         {/* Header / Smart Title & Toggle */}
-        <div className="flex items-center justify-between p-4 border-b border-[#e7e5e4]">
+        <div className="flex items-center justify-between p-4 border-b border-zinc-900/60">
           {!isCollapsed ? (
-            <span className="font-serif text-2xl font-light tracking-wide text-[#0c0a09] truncate">
+            <span className="font-serif text-2xl font-light tracking-wide text-white truncate">
               Friday
             </span>
           ) : (
-            <span className="font-serif text-2xl font-light tracking-wide text-[#0c0a09] mx-auto" title="Friday">
+            <span className="font-serif text-2xl font-light tracking-wide text-white mx-auto" title="Friday">
               F
             </span>
           )}
           {!isCollapsed && (
             <button
               onClick={onToggleCollapse}
-              className="text-[#777169] hover:text-[#0c0a09] p-1.5 rounded-full hover:bg-[#f0efed] transition-colors focus:outline-none ml-auto"
+              className="text-zinc-500 hover:text-white p-1.5 rounded-full hover:bg-white/5 transition-colors focus:outline-none ml-auto"
               title="Collapse"
               aria-label="Collapse"
             >
@@ -169,7 +169,7 @@ export function SidebarNav({
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 py-4 space-y-1 px-2.5">
+        <nav className="flex-1 py-4 space-y-1.5 px-2.5">
           {NAV_TABS.map((tab) => {
             const active = isTabActive(tab);
             const Icon = tab.icon;
@@ -179,12 +179,12 @@ export function SidebarNav({
                 onClick={() => onSelectTab(tab.id)}
                 className={`w-full text-left font-sans text-sm py-2 px-3 transition-all flex items-center gap-3 rounded-full ${
                   active
-                    ? "bg-[#292524] text-white font-medium shadow-sm"
-                    : "text-[#4e4e4e] hover:text-[#0c0a09] hover:bg-[#f0efed]"
+                    ? "bg-white/10 text-cyan-300 font-medium border-l-2 border-cyan-400 shadow-sm"
+                    : "text-zinc-400 hover:text-white hover:bg-white/5"
                 }`}
                 title={tab.label}
               >
-                <Icon className={`w-4 h-4 shrink-0 ${active ? "text-white" : "text-[#777169]"}`} />
+                <Icon className={`w-4 h-4 shrink-0 ${active ? "text-cyan-400" : "text-zinc-400"}`} />
                 {!isCollapsed && <span className="truncate">{tab.label}</span>}
               </button>
             );
@@ -192,10 +192,10 @@ export function SidebarNav({
         </nav>
 
         {/* Bottom Toggle Footer */}
-        <div className="p-3 border-t border-[#e7e5e4] px-4">
+        <div className="p-3 border-t border-zinc-900/60 px-4">
           <button
             onClick={onToggleCollapse}
-            className="w-full font-mono text-[10px] tracking-widest text-[#777169] hover:text-[#0c0a09] py-2 transition-colors uppercase flex items-center justify-between focus:outline-none"
+            className="w-full font-mono text-[10px] tracking-widest text-zinc-500 hover:text-white py-2 transition-colors uppercase flex items-center justify-between focus:outline-none"
           >
             <span className="flex items-center gap-2">
               {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}

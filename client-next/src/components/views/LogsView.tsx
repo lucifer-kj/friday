@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo, useRef } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 
 export interface StepDetails {
   stepId?: string | number;
@@ -140,7 +140,7 @@ export function LogsView({
     }
   }, [messages]);
 
-  // Periodic Refresh simulation (matches API logs endpoints if running)
+  // Periodic Refresh simulation
   useEffect(() => {
     if (!autoRefresh) return;
     const fetchLogs = async () => {
@@ -199,15 +199,18 @@ export function LogsView({
   if (!isOpen) return null;
 
   return (
-    <div className={`w-full min-h-full bg-[#f5f5f5] text-[#0c0a09] font-sans p-6 md:p-12 flex flex-col gap-8 ${className}`}>
+    <div className={`w-full min-h-full bg-[#09090b] text-[#fafafa] font-sans p-6 md:p-12 flex flex-col gap-8 select-none ${className}`}>
+      {/* Background Ambient Radial Cyan Aura */}
+      <div className="absolute top-12 left-1/4 w-[500px] h-[500px] bg-cyan-950/10 rounded-full blur-[120px] pointer-events-none z-0" />
+
       {/* Header Section */}
-      <div className="border-b border-[#e7e5e4] pb-6">
+      <div className="relative z-10 border-b border-white/5 pb-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="text-xs uppercase tracking-widest text-[#777169] font-semibold mb-2">
-              System Operations // Execution Logs
+            <div className="text-xs uppercase tracking-widest text-[#a8c8e8] font-semibold mb-2">
+              SYSTEM // Operational Logs
             </div>
-            <h1 className="text-4xl font-serif font-light text-[#0c0a09] tracking-tight">
+            <h1 className="text-4xl font-serif font-light text-white tracking-tight">
               Operational Logs
             </h1>
           </div>
@@ -217,14 +220,14 @@ export function LogsView({
               className={`text-xs px-4 py-2 border rounded-full font-semibold uppercase tracking-wider transition-all ${
                 autoRefresh
                   ? "bg-[#292524] text-white border-transparent"
-                  : "bg-white text-[#0c0a09] border-[#e7e5e4] hover:bg-[#f0efed]"
+                  : "bg-white/5 text-zinc-300 border-white/10 hover:bg-white/10"
               }`}
             >
               {autoRefresh ? "Auto Refresh" : "Paused"}
             </button>
             <button
               onClick={() => setShowConfirmClear(true)}
-              className="text-xs px-4 py-2 bg-white border border-[#e7e5e4] text-[#0c0a09] rounded-full uppercase tracking-wider font-semibold hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-all"
+              className="text-xs px-4 py-2 bg-white/5 border border-white/10 text-white rounded-full uppercase tracking-wider font-semibold hover:bg-red-500/25 hover:text-red-400 transition-all"
             >
               Clear Logs
             </button>
@@ -233,56 +236,56 @@ export function LogsView({
       </div>
 
       {/* Grid: Main Table & Sidebar Inspector */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start flex-1">
+      <div className="relative z-10 grid grid-cols-1 lg:grid-cols-3 gap-8 items-start flex-1">
         {/* Main Logs Table Box */}
-        <div className="lg:col-span-2 bg-white border border-[#e7e5e4] rounded-xl shadow-sm overflow-hidden flex flex-col max-h-[70vh]">
+        <div className="lg:col-span-2 bg-white/5 border border-white/5 rounded-xl shadow-lg backdrop-blur-md overflow-hidden flex flex-col max-h-[70vh]">
           {/* Filtering Bar */}
-          <div className="p-4 border-b border-[#e7e5e4] bg-[#fafafa] flex flex-wrap items-center gap-3">
+          <div className="p-4 border-b border-white/5 bg-black/40 flex flex-wrap items-center gap-3">
             <input
               type="text"
               placeholder="Filter logs..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="flex-1 min-w-[200px] text-xs bg-white border border-[#e7e5e4] rounded-lg p-2.5 text-[#0c0a09] placeholder-[#777169] focus:outline-none focus:border-[#292524] transition-all"
+              className="flex-1 min-w-[200px] text-xs bg-black/40 border border-white/10 rounded-lg p-2.5 text-white placeholder-zinc-500 focus:outline-none focus:border-cyan-500 transition-all"
             />
             <select
               value={levelFilter}
               onChange={(e) => setLevelFilter(e.target.value)}
-              className="text-xs bg-white border border-[#e7e5e4] rounded-lg p-2.5 text-[#0c0a09] focus:outline-none focus:border-[#292524] transition-all"
+              className="text-xs bg-black/40 border border-white/10 rounded-lg p-2.5 text-white focus:outline-none focus:border-cyan-500 transition-all"
             >
-              <option value="ALL">ALL LEVELS</option>
-              <option value="INFO">INFO</option>
-              <option value="WARN">WARN</option>
-              <option value="ERROR">ERROR</option>
-              <option value="EXEC">EXEC</option>
-              <option value="DEBUG">DEBUG</option>
+              <option value="ALL" className="bg-[#09090b]">ALL LEVELS</option>
+              <option value="INFO" className="bg-[#09090b]">INFO</option>
+              <option value="WARN" className="bg-[#09090b]">WARN</option>
+              <option value="ERROR" className="bg-[#09090b]">ERROR</option>
+              <option value="EXEC" className="bg-[#09090b]">EXEC</option>
+              <option value="DEBUG" className="bg-[#09090b]">DEBUG</option>
             </select>
             <select
               value={senderFilter}
               onChange={(e) => setSenderFilter(e.target.value)}
-              className="text-xs bg-white border border-[#e7e5e4] rounded-lg p-2.5 text-[#0c0a09] focus:outline-none focus:border-[#292524] transition-all"
+              className="text-xs bg-black/40 border border-white/10 rounded-lg p-2.5 text-white focus:outline-none focus:border-cyan-500 transition-all"
             >
-              <option value="ALL">ALL SENDERS</option>
-              <option value="SYSTEM">SYSTEM</option>
-              <option value="USER">USER</option>
-              <option value="FRIDAY">FRIDAY</option>
-              <option value="ENGINE">ENGINE</option>
+              <option value="ALL" className="bg-[#09090b]">ALL SENDERS</option>
+              <option value="SYSTEM" className="bg-[#09090b]">SYSTEM</option>
+              <option value="USER" className="bg-[#09090b]">USER</option>
+              <option value="FRIDAY" className="bg-[#09090b]">FRIDAY</option>
+              <option value="ENGINE" className="bg-[#09090b]">ENGINE</option>
             </select>
           </div>
 
           {/* Logs List Area */}
-          <div className="flex-1 overflow-y-auto divide-y divide-[#e7e5e4]">
+          <div className="flex-1 overflow-y-auto divide-y divide-white/5">
             {filteredLogs.length === 0 ? (
-              <div className="p-12 text-center text-xs text-[#777169] uppercase font-semibold">
+              <div className="p-12 text-center text-xs text-zinc-500 uppercase font-semibold">
                 No matching operational logs found.
               </div>
             ) : (
               filteredLogs.map((log) => {
                 const isSelected = selectedLog?.id === log.id;
-                let levelColor = "text-[#777169]";
-                if (log.level === "ERROR") levelColor = "text-red-600";
-                if (log.level === "WARN") levelColor = "text-amber-600";
-                if (log.level === "EXEC") levelColor = "text-cyan-600";
+                let levelColor = "text-zinc-500";
+                if (log.level === "ERROR") levelColor = "text-red-400";
+                if (log.level === "WARN") levelColor = "text-amber-400";
+                if (log.level === "EXEC") levelColor = "text-cyan-400";
 
                 return (
                   <div
@@ -290,15 +293,15 @@ export function LogsView({
                     onClick={() => setSelectedLog(isSelected ? null : log)}
                     className={`p-3 text-xs flex items-start gap-3 cursor-pointer transition-colors ${
                       isSelected
-                        ? "bg-[#fafafa] font-semibold"
-                        : "hover:bg-[#f0efed]/55"
+                        ? "bg-white/10 font-semibold"
+                        : "hover:bg-white/5"
                     }`}
                   >
-                    <span className="text-[#a8a29e] font-mono shrink-0 select-none">{log.timestamp}</span>
+                    <span className="text-zinc-500 font-mono shrink-0 select-none">{log.timestamp}</span>
                     <span className={`font-semibold shrink-0 uppercase w-14 ${levelColor}`}>[{log.level}]</span>
-                    <span className="text-[#0c0a09] flex-1 break-all line-clamp-2">{log.text}</span>
+                    <span className="text-[#fafafa] flex-1 break-all line-clamp-2">{log.text}</span>
                     {log.stepDetails && (
-                      <span className="text-[10px] bg-[#f0efed] px-2 py-0.5 rounded-full font-bold uppercase shrink-0">
+                      <span className="text-[10px] bg-white/10 px-2 py-0.5 rounded-full font-bold uppercase shrink-0 border border-white/5">
                         Step
                       </span>
                     )}
@@ -310,17 +313,17 @@ export function LogsView({
         </div>
 
         {/* Sidebar Inspector Box */}
-        <div className="bg-white border border-[#e7e5e4] rounded-xl shadow-sm overflow-hidden flex flex-col max-h-[70vh]">
+        <div className="bg-white/5 border border-white/5 rounded-xl shadow-lg backdrop-blur-md overflow-hidden flex flex-col max-h-[70vh]">
           {selectedLog ? (
-            <div className="flex flex-col h-full divide-y divide-[#e7e5e4]">
-              <div className="flex items-center justify-between px-5 py-4 bg-[#fafafa]">
-                <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">
+            <div className="flex flex-col h-full divide-y divide-white/5">
+              <div className="flex items-center justify-between px-5 py-4 bg-black/40">
+                <span className="text-xs font-semibold text-white uppercase tracking-wider">
                   Step Details Inspector
                 </span>
                 <button
                   type="button"
                   onClick={() => setSelectedLog(null)}
-                  className="text-xs text-[#777169] hover:underline uppercase tracking-wider font-semibold"
+                  className="text-xs text-cyan-300 hover:text-cyan-400 uppercase tracking-wider font-semibold"
                 >
                   Close
                 </button>
@@ -328,88 +331,88 @@ export function LogsView({
 
               <div className="flex-1 overflow-y-auto p-5 space-y-4 font-sans text-xs">
                 <div>
-                  <span className="text-[#777169] block font-semibold uppercase tracking-wider">Log Entry ID</span>
-                  <span className="text-[#0c0a09] font-mono">{selectedLog.id}</span>
+                  <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Log Entry ID</span>
+                  <span className="text-white font-mono">{selectedLog.id}</span>
                 </div>
 
                 <div>
-                  <span className="text-[#777169] block font-semibold uppercase tracking-wider">Timestamp</span>
-                  <span className="text-[#0c0a09] font-mono">{selectedLog.timestamp}</span>
+                  <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Timestamp</span>
+                  <span className="text-white font-mono">{selectedLog.timestamp}</span>
                 </div>
 
                 <div>
-                  <span className="text-[#777169] block font-semibold uppercase tracking-wider">Sender & Level</span>
-                  <span className="text-[#0c0a09] font-mono">
+                  <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Sender & Level</span>
+                  <span className="text-white font-mono">
                     {selectedLog.sender} // {selectedLog.level}
                   </span>
                 </div>
 
                 <div>
-                  <span className="text-[#777169] block font-semibold uppercase tracking-wider">Log Message</span>
-                  <div className="bg-[#fafafa] border border-[#e7e5e4] p-3 text-[#0c0a09] rounded-lg mt-1 font-mono whitespace-pre-wrap leading-relaxed">
+                  <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Log Message</span>
+                  <div className="bg-black/40 border border-white/5 p-3 text-[#fafafa] rounded-lg mt-1 font-mono whitespace-pre-wrap leading-relaxed">
                     {selectedLog.text}
                   </div>
                 </div>
 
                 {selectedLog.stepDetails ? (
                   <div className="space-y-4 pt-4">
-                    <span className="text-[#0c0a09] font-bold block uppercase tracking-wider">
+                    <span className="text-white font-bold block uppercase tracking-wider">
                       Execution Step Metadata
                     </span>
 
                     {selectedLog.stepDetails.stepId && (
                       <div>
-                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Step Number</span>
-                        <span className="text-[#0c0a09] font-mono">#{selectedLog.stepDetails.stepId}</span>
+                        <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Step Number</span>
+                        <span className="text-white font-mono">#{selectedLog.stepDetails.stepId}</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.action && (
                       <div>
-                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Action Identifier</span>
-                        <span className="text-[#0c0a09] font-mono">{selectedLog.stepDetails.action}</span>
+                        <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Action Identifier</span>
+                        <span className="text-white font-mono">{selectedLog.stepDetails.action}</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.status && (
                       <div>
-                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Execution Status</span>
-                        <span className="text-[#0c0a09] font-mono">{selectedLog.stepDetails.status}</span>
+                        <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Execution Status</span>
+                        <span className="text-white font-mono">{selectedLog.stepDetails.status}</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.durationMs !== undefined && (
                       <div>
-                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Duration</span>
-                        <span className="text-[#0c0a09] font-mono">{selectedLog.stepDetails.durationMs} ms</span>
+                        <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Duration</span>
+                        <span className="text-white font-mono">{selectedLog.stepDetails.durationMs} ms</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.tokensUsed !== undefined && (
                       <div>
-                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Tokens Consumed</span>
-                        <span className="text-[#0c0a09] font-mono">{selectedLog.stepDetails.tokensUsed}</span>
+                        <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Tokens Consumed</span>
+                        <span className="text-white font-mono">{selectedLog.stepDetails.tokensUsed}</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.rawPayload && (
                       <div>
-                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Raw Step Payload</span>
-                        <pre className="bg-[#fafafa] border border-[#e7e5e4] p-3 text-[#4e4e4e] rounded-lg mt-1 overflow-x-auto text-[11px] font-mono leading-relaxed">
+                        <span className="text-zinc-500 block font-semibold uppercase tracking-wider">Raw Step Payload</span>
+                        <pre className="bg-black/40 border border-white/5 p-3 text-zinc-300 rounded-lg mt-1 overflow-x-auto text-[11px] font-mono leading-relaxed">
                           {JSON.stringify(selectedLog.stepDetails.rawPayload, null, 2)}
                         </pre>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="text-[#a8a29e] font-semibold text-[10px] uppercase">
+                  <div className="text-zinc-600 font-semibold text-[10px] uppercase">
                     -- No Step Step Metadata Attached --
                   </div>
                 )}
               </div>
             </div>
           ) : (
-            <div className="p-12 text-center text-xs text-[#777169] uppercase font-semibold my-auto">
+            <div className="p-12 text-center text-xs text-zinc-500 uppercase font-semibold my-auto">
               Select a log entry to inspect full metadata.
             </div>
           )}
@@ -418,19 +421,19 @@ export function LogsView({
 
       {/* Confirm Purge Overlay */}
       {showConfirmClear && (
-        <div className="absolute inset-0 bg-[#0c0a09]/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-          <div className="bg-white border border-[#e7e5e4] p-6 max-w-md w-full space-y-4 rounded-xl shadow-xl">
-            <div className="font-serif text-xl font-light text-[#0c0a09]">
+        <div className="absolute inset-0 bg-[#0c0a09]/50 backdrop-blur-md flex items-center justify-center p-4 z-50">
+          <div className="bg-[#09090b] border border-white/10 p-6 max-w-md w-full space-y-4 rounded-xl shadow-2xl">
+            <div className="font-serif text-xl font-light text-white">
               Confirm Log Purge
             </div>
-            <p className="text-sm text-[#4e4e4e] leading-relaxed">
+            <p className="text-sm text-zinc-400 leading-relaxed">
               Are you sure you want to clear all local and backend log histories? This action cannot be undone.
             </p>
             <div className="flex items-center justify-end gap-3 pt-2">
               <button
                 type="button"
                 onClick={() => setShowConfirmClear(false)}
-                className="px-4 py-2 bg-[#f0efed] hover:bg-[#e7e5e4] text-[#0c0a09] rounded-full text-xs font-semibold uppercase tracking-wider"
+                className="px-4 py-2 bg-white/5 border border-white/10 hover:bg-white hover:text-black text-white rounded-full text-xs font-semibold uppercase tracking-wider"
               >
                 Cancel
               </button>
@@ -438,7 +441,7 @@ export function LogsView({
                 type="button"
                 disabled={isClearing}
                 onClick={handleClearLogs}
-                className="px-5 py-2 bg-[#dc2626] hover:bg-red-700 text-white rounded-full text-xs font-semibold uppercase tracking-wider"
+                className="px-5 py-2 bg-red-600 hover:bg-red-700 text-white rounded-full text-xs font-semibold uppercase tracking-wider"
               >
                 {isClearing ? "Purging..." : "Confirm"}
               </button>

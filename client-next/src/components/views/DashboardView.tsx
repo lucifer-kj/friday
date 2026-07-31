@@ -213,7 +213,7 @@ export function DashboardView({
           />
         </div>
 
-        {/* Status Indicator (Waldenburg Caption style: Inter tracking-widest uppercase font-semibold) */}
+        {/* Status Indicator */}
         <div className="mb-4 flex items-center justify-center">
           <span
             key={statusText}
@@ -223,7 +223,7 @@ export function DashboardView({
           </span>
         </div>
 
-        {/* HOME STATE: "Friday is ready." headline (Waldenburg display-xl serif light style) */}
+        {/* HOME STATE: "Friday is ready." headline */}
         {isHomeState && (
           <h1 className="font-serif text-4xl sm:text-5xl md:text-6xl font-light tracking-tight text-white mb-6">
             Friday is ready.
@@ -240,7 +240,7 @@ export function DashboardView({
               </div>
             )}
 
-            {/* Main Streaming Transcription area (Editorial display-sm serif style) */}
+            {/* Main Streaming Transcription area */}
             <div className="min-h-[48px] flex items-center justify-center w-full">
               {orbState === "listening" ? (
                 <p className="text-lg sm:text-xl font-serif font-light text-[#a8c8e8] leading-relaxed text-balance">
@@ -274,16 +274,16 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* ═══ BOTTOM: Sleek Capsule Command Bar (Clean light design system look) ═══ */}
+      {/* ═══ BOTTOM: Sleek Capsule Command Bar (Dark glassmorphism style) ═══ */}
       <div className="relative z-40 max-w-xl w-full mx-auto shrink-0 px-6 pb-6 pt-2">
         <form onSubmit={handleSend} className="relative flex items-center w-full">
-          <div className="w-full bg-white/95 border border-[#e7e5e4] rounded-full pl-5 pr-20 py-3 flex items-center shadow-lg backdrop-blur-md">
+          <div className="w-full bg-[#121217]/70 border border-white/5 rounded-full pl-5 pr-20 py-3 flex items-center shadow-2xl backdrop-blur-md">
             <input
               type="text"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               placeholder="Type a command or query..."
-              className="w-full bg-transparent text-sm text-[#0c0a09] placeholder-[#777169] focus:outline-none font-sans"
+              className="w-full bg-transparent text-sm text-zinc-100 placeholder-[#777169] focus:outline-none font-sans"
             />
           </div>
 
@@ -294,8 +294,8 @@ export function DashboardView({
               onTouchStart={handleTouchStart}
               className={`w-9 h-9 rounded-full transition-all flex items-center justify-center ${
                 orbState === "listening"
-                  ? "bg-red-500/20 text-red-600 border border-red-500/50 animate-pulse"
-                  : "bg-[#f0efed] text-[#0c0a09] hover:bg-[#e7e5e4]"
+                  ? "bg-red-500/20 text-red-400 border border-red-500/50 animate-pulse"
+                  : "bg-white/5 text-zinc-300 hover:bg-white/10"
               }`}
               title="Click or Hold Spacebar to Speak"
             >
@@ -305,7 +305,7 @@ export function DashboardView({
             <button
               type="submit"
               disabled={!inputValue.trim()}
-              className="w-9 h-9 rounded-full bg-[#292524] hover:bg-[#0c0a09] text-white flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-[#292524]"
+              className="w-9 h-9 rounded-full bg-cyan-400 hover:bg-cyan-300 text-zinc-950 flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-cyan-400"
             >
               <ArrowRight className="w-4 h-4" />
             </button>

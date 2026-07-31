@@ -32,8 +32,8 @@ export default function Home() {
   };
 
   return (
-    <div className="flex h-screen w-screen bg-[#09090b] text-zinc-100 font-mono selection:bg-cyan-500/20 selection:text-cyan-400 overflow-hidden">
-      {/* Collapsible Left Sidebar */}
+    <div className="flex flex-col md:flex-row h-dvh w-dvw bg-[#09090b] text-zinc-100 font-mono selection:bg-cyan-500/20 selection:text-cyan-400 overflow-hidden select-none">
+      {/* Responsive Collapsible Left Sidebar / Mobile Drawer */}
       <SidebarNav
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -41,8 +41,8 @@ export default function Home() {
         onToggleCollapse={() => setIsSidebarCollapsed((prev) => !prev)}
       />
 
-      {/* Main View Area */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden bg-[#09090b] relative">
+      {/* Main View Container (Full height flex-1) */}
+      <main className="flex-1 flex flex-col h-full overflow-hidden bg-[#09090b] relative">
         {activeTab === "DASHBOARD" && (
           <DashboardView
             orbState={orbState}
@@ -58,40 +58,40 @@ export default function Home() {
         )}
 
         {activeTab === "SYSTEM VITALS" && (
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <SystemVitalsView />
           </div>
         )}
 
         {activeTab === "VOICE LAB" && (
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <VoiceLabView />
           </div>
         )}
 
         {activeTab === "TASKS" && (
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <TasksView />
           </div>
         )}
 
         {activeTab === "SETTINGS" && (
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <SettingsView />
           </div>
         )}
 
         {activeTab === "LOGS" && (
-          <div className="flex-1 overflow-y-auto p-6">
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <LogsView messages={messages} />
           </div>
         )}
 
         {activeTab === "SUPPORT" && (
-          <div className="flex-1 p-8 font-mono text-zinc-300 space-y-6 max-w-3xl">
+          <div className="flex-1 p-6 sm:p-8 font-mono text-zinc-300 space-y-6 max-w-3xl overflow-y-auto">
             <div className="border-b border-zinc-800 pb-4">
               <span className="text-xs text-zinc-500 uppercase tracking-widest">[SUPPORT & DOCUMENTATION]</span>
-              <h1 className="text-2xl font-bold text-zinc-100 mt-1">FRIDAY EXECUTIVE SUPPORT</h1>
+              <h1 className="text-xl sm:text-2xl font-bold text-zinc-100 mt-1">FRIDAY EXECUTIVE SUPPORT</h1>
             </div>
 
             <div className="p-4 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-3 text-xs">
@@ -101,7 +101,7 @@ export default function Home() {
               </p>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="p-4 bg-zinc-900/40 border border-zinc-800 rounded-xl space-y-2">
                 <span className="text-zinc-500 uppercase font-bold">[VOICE STREAM ENGINE]</span>
                 <p className="text-zinc-400">Piper TTS in-memory synthesis with chunk boundary streaming.</p>
@@ -118,7 +118,7 @@ export default function Home() {
             </div>
           </div>
         )}
-      </div>
+      </main>
     </div>
   );
 }

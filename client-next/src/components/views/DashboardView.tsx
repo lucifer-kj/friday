@@ -26,7 +26,7 @@ export interface DashboardViewProps {
 }
 
 // Circular Ring Percentage Gauge Component
-function CircularProgressRing({ value, size = 48, strokeWidth = 4, color = "text-cyan-400" }: { value: number; size?: number; strokeWidth?: number; color?: string }) {
+function CircularProgressRing({ value, size = 44, strokeWidth = 4, color = "text-cyan-400" }: { value: number; size?: number; strokeWidth?: number; color?: string }) {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (value / 100) * circumference;
@@ -153,24 +153,24 @@ export function DashboardView({
   const displaySubtitle = liveTranscript || (messages.length > 0 ? messages[messages.length - 1].text : transcript);
 
   return (
-    <div className="relative h-full w-full bg-[#09090b] text-zinc-100 font-mono flex flex-col justify-between p-4 sm:p-8 overflow-y-auto select-none">
+    <div className="relative h-full w-full bg-[#09090b] text-zinc-100 font-mono flex flex-col justify-between p-3 sm:p-6 overflow-y-auto select-none">
       {/* Background Subtle Ambient Cyan Aura */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-cyan-950/20 rounded-full blur-[140px] pointer-events-none" />
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] sm:w-[700px] h-[550px] sm:h-[700px] bg-cyan-950/20 rounded-full blur-[140px] pointer-events-none" />
 
-      {/* Top Header Row */}
-      <div className="relative z-10 flex items-start justify-between w-full">
+      {/* Top Header Row (Responsive Flex Col on Mobile -> Row on Desktop) */}
+      <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-start justify-between gap-3 w-full shrink-0">
         {/* Top Left Badge */}
-        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900/60 border border-zinc-800/60 backdrop-blur-md shadow-sm">
-          <span className="text-cyan-400 text-xs font-mono tracking-widest uppercase flex items-center gap-2">
+        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900/60 border border-zinc-800/60 backdrop-blur-md shadow-sm self-start">
+          <span className="text-cyan-400 text-[11px] font-mono tracking-widest uppercase flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             SECURE CONNECTION
           </span>
         </div>
 
         {/* Top Right Floating Card: SYSTEM VITALS with Circular Ring Gauges */}
-        <div className="w-72 bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-3.5 backdrop-blur-md shadow-xl space-y-3 font-mono text-xs">
-          <div className="flex items-center justify-between border-b border-zinc-800/60 pb-2">
-            <span className="font-bold tracking-wider uppercase text-zinc-300 flex items-center gap-1.5">
+        <div className="w-full sm:w-72 bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-3 backdrop-blur-md shadow-xl space-y-2 font-mono text-xs">
+          <div className="flex items-center justify-between border-b border-zinc-800/60 pb-1.5">
+            <span className="font-bold tracking-wider uppercase text-zinc-300 flex items-center gap-1.5 text-[11px]">
               <Activity className="w-3.5 h-3.5 text-cyan-400" />
               SYSTEM VITALS
             </span>
@@ -178,20 +178,20 @@ export function DashboardView({
           </div>
 
           {/* Circular Ring Gauges Row */}
-          <div className="grid grid-cols-2 gap-3 py-1">
+          <div className="grid grid-cols-2 gap-2.5 py-0.5">
             {/* Memory Ring */}
-            <div className="flex flex-col items-center p-2 rounded-xl bg-zinc-950/60 border border-zinc-800/50">
+            <div className="flex flex-col items-center p-1.5 rounded-xl bg-zinc-950/60 border border-zinc-800/50">
               <CircularProgressRing value={memoryUsage} color="text-cyan-400" />
-              <span className="text-[10px] text-zinc-400 uppercase mt-1.5 font-semibold flex items-center gap-1">
-                <HardDrive className="w-3 h-3 text-cyan-400" /> RAM
+              <span className="text-[9px] text-zinc-400 uppercase mt-1 font-semibold flex items-center gap-1">
+                <HardDrive className="w-2.5 h-2.5 text-cyan-400" /> RAM
               </span>
             </div>
 
             {/* CPU Ring */}
-            <div className="flex flex-col items-center p-2 rounded-xl bg-zinc-950/60 border border-zinc-800/50">
+            <div className="flex flex-col items-center p-1.5 rounded-xl bg-zinc-950/60 border border-zinc-800/50">
               <CircularProgressRing value={cpuLoad} color="text-emerald-400" />
-              <span className="text-[10px] text-zinc-400 uppercase mt-1.5 font-semibold flex items-center gap-1">
-                <Cpu className="w-3 h-3 text-emerald-400" /> CPU
+              <span className="text-[9px] text-zinc-400 uppercase mt-1 font-semibold flex items-center gap-1">
+                <Cpu className="w-2.5 h-2.5 text-emerald-400" /> CPU
               </span>
             </div>
           </div>
@@ -200,7 +200,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={onOptimizeResources}
-            className="w-full py-1.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 text-zinc-200 text-[10px] font-semibold tracking-wider uppercase transition-all border border-zinc-700/50 active:scale-[0.98]"
+            className="w-full py-1.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 text-zinc-200 text-[10px] font-semibold tracking-wider uppercase transition-all border border-zinc-700/50 active:scale-[0.98] min-h-[36px] flex items-center justify-center"
           >
             OPTIMIZE RESOURCES
           </button>
@@ -216,7 +216,7 @@ export function DashboardView({
           onTouchStart={handleTouchStart}
           title="Click or Hold Spacebar to Speak"
         >
-          <div className="absolute w-80 h-80 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
+          <div className="absolute w-60 sm:w-80 h-60 sm:h-80 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
           <OrbVisualizer
             state={orbState}
             audioLevel={audioLevel}
@@ -236,7 +236,7 @@ export function DashboardView({
         </div>
 
         {/* Subtitles & Spoken Text directly beneath Orb */}
-        <div className="min-h-[48px] max-h-[90px] overflow-y-auto flex items-center justify-center w-full px-4 mb-3">
+        <div className="min-h-[44px] max-h-[85px] overflow-y-auto flex items-center justify-center w-full px-3 mb-2">
           {orbState === "listening" ? (
             <p className="text-sm sm:text-base font-sans font-medium text-cyan-300 leading-relaxed max-w-xl text-balance animate-in fade-in duration-300">
               {liveTranscript || "Listening... Speak now"}
@@ -249,15 +249,15 @@ export function DashboardView({
         </div>
 
         {/* Headline */}
-        <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white mb-1 font-sans">
+        <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white mb-1 font-sans">
           FRIDAY is ready.
         </h1>
-        <p className="text-sm sm:text-base text-zinc-400 font-light mb-4">
+        <p className="text-xs sm:text-base text-zinc-400 font-light mb-3">
           How can I assist you today?
         </p>
 
         {/* Telemetry Row */}
-        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5 text-[11px] font-mono tracking-widest text-zinc-400 uppercase bg-zinc-900/40 border border-zinc-800/50 px-4 py-1.5 rounded-full backdrop-blur-sm">
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-5 text-[10px] sm:text-[11px] font-mono tracking-widest text-zinc-400 uppercase bg-zinc-900/40 border border-zinc-800/50 px-3.5 py-1.5 rounded-full backdrop-blur-sm">
           <span>LATENCY: {latencyMs}MS</span>
           <span className="text-zinc-600">|</span>
           <span>NEURAL REASON: {neuralReasonState}</span>
@@ -267,16 +267,16 @@ export function DashboardView({
       </div>
 
       {/* Bottom Command Bar - ALWAYS Visible Sticky at Bottom */}
-      <div className="relative z-40 max-w-xl w-full mx-auto space-y-2 mt-auto pt-2">
+      <div className="relative z-40 max-w-xl w-full mx-auto space-y-2 mt-auto pt-2 shrink-0">
         {/* Minimal Rounded Capsule Text Input Field */}
         <form onSubmit={handleSend} className="relative flex items-center w-full">
-          <div className="w-full bg-[#0d121f]/95 border border-zinc-800/90 rounded-full pl-5 pr-24 py-3 flex items-center shadow-2xl backdrop-blur-md">
+          <div className="w-full bg-[#0d121f]/95 border border-zinc-800/90 rounded-full pl-4 pr-24 py-3 flex items-center shadow-2xl backdrop-blur-md min-h-[48px]">
             <input
               type="text"
               value={inputValue}
               onChange={(e) => setInputValue(e.target.value)}
               placeholder="Type a command or query..."
-              className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none font-sans"
+              className="w-full bg-transparent text-xs sm:text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none font-sans"
             />
           </div>
 
@@ -286,7 +286,7 @@ export function DashboardView({
               type="button"
               onClick={triggerOrbAction}
               onTouchStart={handleTouchStart}
-              className={`p-2 rounded-full text-xs font-mono font-bold transition-all ${
+              className={`p-2.5 rounded-full text-xs font-mono font-bold transition-all min-w-[40px] min-h-[40px] flex items-center justify-center ${
                 orbState === "listening"
                   ? "bg-red-500/20 text-red-400 border border-red-500/50 animate-pulse"
                   : "bg-zinc-800/90 text-cyan-300 hover:bg-zinc-700 border border-zinc-700/50"
@@ -300,7 +300,7 @@ export function DashboardView({
             <button
               type="submit"
               disabled={!inputValue.trim()}
-              className="w-8 h-8 rounded-full bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-bold text-sm flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-cyan-400"
+              className="w-10 h-10 rounded-full bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-bold text-sm flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-cyan-400 min-w-[40px] min-h-[40px]"
             >
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -312,7 +312,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => handleSuggestionClick("SUMMARIZE MY ACTIVE TASKS FOR THE WEEK")}
-            className="text-[10px] font-mono tracking-wider text-zinc-400 hover:text-cyan-300 bg-zinc-900/60 hover:bg-zinc-800/60 border border-zinc-800/80 px-3.5 py-1 rounded-full transition-all duration-200 active:scale-[0.98]"
+            className="text-[9px] sm:text-[10px] font-mono tracking-wider text-zinc-400 hover:text-cyan-300 bg-zinc-900/60 hover:bg-zinc-800/60 border border-zinc-800/80 px-3 py-1 rounded-full transition-all duration-200 active:scale-[0.98] truncate max-w-full"
           >
             TRY: &quot;SUMMARIZE MY ACTIVE TASKS FOR THE WEEK&quot;
           </button>

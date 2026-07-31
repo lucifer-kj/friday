@@ -94,6 +94,11 @@ export function DashboardView({
   const spacePressed = useRef(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
+  // Incremental word-by-word reveal states
+  const [displayedText, setDisplayedText] = useState("");
+  const targetTextRef = useRef("");
+  const revealIntervalRef = useRef<NodeJS.Timeout | null>(null);
+
   // Determine if we are in "home" (pre-interaction) or "active" state
   const isHomeState = !hasInteracted && orbState === "idle" && messages.length === 0;
 
@@ -167,14 +172,68 @@ export function DashboardView({
   // Get the last user message
   const lastUserMsg = [...messages].reverse().find((m) => m.sender === "user");
 
-  // Auto-scroll long response containers to the bottom as text stream comes in
+  // Sync displayedText with incremental reveal when speaking
+  useEffect(() => {
+    const targetText = lastFridayMsg?.text || "";
+    targetTextRef.current = targetText;
+
+    if (orbState !== "talking") {
+      // If not talking (idle, thinking, listening), reveal in full immediately
+      if (revealIntervalRef.current) {
+        clearInterval(revealIntervalRef.current);
+        revealIntervalRef.current = null;
+      }
+      setDisplayedText(targetText);
+      return;
+    }
+
+    // Split words
+    const targetWords = targetText.split(" ");
+    const currentWords = displayedText.split(" ");
+
+    // If target text is new or shorter than what we display, reset to first word
+    if (!targetText.startsWith(displayedText) || displayedText === "") {
+      setDisplayedText(targetWords[0] || "");
+    }
+
+    if (revealIntervalRef.current) {
+      clearInterval(revealIntervalRef.current);
+    }
+
+    revealIntervalRef.current = setInterval(() => {
+      setDisplayedText((prev) => {
+        const prevWords = prev ? prev.split(" ") : [];
+        const wordsList = targetTextRef.current.split(" ");
+
+        if (prevWords.length >= wordsList.length) {
+          if (revealIntervalRef.current) {
+            clearInterval(revealIntervalRef.current);
+            revealIntervalRef.current = null;
+          }
+          return targetTextRef.current;
+        }
+
+        // Reveal the next word
+        const nextWords = wordsList.slice(0, prevWords.length + 1);
+        return nextWords.join(" ");
+      });
+    }, 220); // speaking reveal rate matching voice streaming WPM
+
+    return () => {
+      if (revealIntervalRef.current) {
+        clearInterval(revealIntervalRef.current);
+      }
+    };
+  }, [lastFridayMsg?.text, orbState]);
+
+  // Auto-scroll long response containers to the bottom as text reveal progresses
   useEffect(() => {
     if (scrollContainerRef.current) {
       scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
     }
-  }, [lastFridayMsg?.text, orbState]);
+  }, [displayedText]);
 
-  const isResponseLarge = lastFridayMsg && (lastFridayMsg.text.length > 120 || lastFridayMsg.text.includes("\n"));
+  const isResponseLarge = displayedText && (displayedText.length > 120 || displayedText.includes("\n"));
 
   return (
     <div className="relative h-full w-full bg-[#09090b] text-[#fafafa] font-sans flex flex-col overflow-hidden select-none">
@@ -193,18 +252,18 @@ export function DashboardView({
       <div className="relative z-10 flex-1 flex flex-col items-center justify-center px-6 min-h-0">
         {/* Orb */}
         <div
-          className={`relative flex items-center justify-center cursor-pointer touch-none active:scale-[0.97] transition-all duration-350 ${
-            isHomeState ? "mb-8" : "mb-6"
+          className={`relative flex items-center justify-center cursor-pointer touch-none active:scale-[0.97] transition-all duration-300 ${
+            isHomeState ? "mb-8 w-72 sm:w-96 h-72 sm:h-96" : "mb-2 w-40 sm:w-48 h-40 sm:h-48"
           }`}
           onClick={triggerOrbAction}
           onTouchStart={handleTouchStart}
           title="Click or Hold Spacebar to Speak"
         >
           <div
-            className={`absolute rounded-full bg-cyan-500/10 blur-3xl pointer-events-none animate-pulse transition-all duration-350 ${
+            className={`absolute rounded-full bg-cyan-500/10 blur-3xl pointer-events-none animate-pulse transition-all duration-300 ${
               isHomeState
                 ? "w-72 sm:w-[380px] md:w-[440px] h-72 sm:h-[380px] md:h-[440px]"
-                : "w-56 sm:w-64 md:w-72 h-56 sm:h-64 md:h-72"
+                : "w-32 sm:w-40 h-32 sm:h-40"
             }`}
           />
           <OrbVisualizer
@@ -216,7 +275,7 @@ export function DashboardView({
         </div>
 
         {/* Status Indicator */}
-        <div className="mb-4 flex items-center justify-center">
+        <div className="mb-3 flex items-center justify-center">
           <span
             key={statusText}
             className="text-[11px] font-sans tracking-widest text-[#a8c8e8] uppercase font-semibold"
@@ -234,10 +293,10 @@ export function DashboardView({
 
         {/* ACTIVE STATE: Beautifully Centered Transcription Flow */}
         {!isHomeState && (
-          <div className="w-full max-w-xl flex flex-col items-center justify-center text-center px-4 mb-6 min-h-0">
-            {/* User message serving as muted query context */}
+          <div className="w-full max-w-xl flex flex-col items-center justify-center text-center px-4 mb-4 min-h-0">
+            {/* User query context wrapping cleanly without middle truncation */}
             {lastUserMsg && (
-              <div className="text-[11px] font-sans text-zinc-500 tracking-wider mb-3 max-w-lg truncate">
+              <div className="text-[11px] font-sans text-zinc-500 tracking-wider mb-2 w-full max-w-md sm:max-w-xl text-center px-6 leading-relaxed break-words whitespace-normal select-text">
                 "{lastUserMsg.text}"
               </div>
             )}
@@ -248,18 +307,18 @@ export function DashboardView({
                 <p className="text-lg sm:text-xl font-serif font-light text-[#a8c8e8] leading-relaxed text-balance">
                   {liveTranscript || "Listening... Speak now"}
                 </p>
-              ) : lastFridayMsg ? (
+              ) : displayedText ? (
                 isResponseLarge ? (
-                  /* Contained, smaller-font frosted glass box for large text outputs */
+                  /* Contained, smaller-font frosted glass box for large text outputs to prevent overlay */
                   <div
                     ref={scrollContainerRef}
                     className="w-full max-h-[140px] overflow-y-auto px-4 py-3 bg-white/5 border border-white/5 backdrop-blur-md rounded-xl text-left select-text scrollbar-thin scrollbar-thumb-zinc-800 text-xs sm:text-sm text-zinc-200 leading-relaxed italic"
                   >
-                    {lastFridayMsg.text}
+                    {displayedText}
                   </div>
                 ) : (
                   <p className="text-xl sm:text-2xl font-serif font-light text-zinc-100 leading-relaxed text-balance italic">
-                    "{lastFridayMsg.text}"
+                    "{displayedText}"
                   </p>
                 )
               ) : orbState === "processing" ? (

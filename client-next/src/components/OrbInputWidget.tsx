@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { Mic, Paperclip, Type, Send, X, FileText, FileCode } from "lucide-react";
 import { audioTones } from "@/utils/audioTones";
+
 export interface StagedFile {
   id: string;
   file: File;
@@ -25,6 +26,7 @@ export interface OrbInputWidgetProps {
 
 export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidgetProps) {
   const [isHovered, setIsHovered] = useState(false);
+  const [isLockedOpen, setIsLockedOpen] = useState(false);
   const [showTextInput, setShowTextInput] = useState(false);
   const [text, setText] = useState("");
   const [attachments, setAttachments] = useState<StagedFile[]>([]);
@@ -37,6 +39,7 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const widgetRef = useRef<HTMLDivElement>(null);
 
+  const isOpen = isHovered || isLockedOpen || showTextInput;
   const isLongContent = text.length > 300 || text.includes("\n\n");
 
   // Handle Spacebar PTT
@@ -69,17 +72,22 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     };
   }, [isRecording, showTextInput]);
 
-  // Click outside to close text input
+  // Click outside to close widget
   useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
       if (widgetRef.current && !widgetRef.current.contains(e.target as Node)) {
         if (!text && attachments.length === 0) {
           setShowTextInput(false);
+          setIsLockedOpen(false);
         }
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    document.addEventListener("touchstart", handleClickOutside);
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("touchstart", handleClickOutside);
+    };
   }, [text, attachments]);
 
   const processFiles = useCallback((files: FileList | File[]) => {
@@ -112,7 +120,8 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     });
 
     setAttachments((prev) => [...prev, ...newAttachments]);
-    setShowTextInput(true); // Open panel to show attachments
+    setShowTextInput(true);
+    setIsLockedOpen(true);
   }, []);
 
   const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
@@ -126,7 +135,10 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     setAttachments((prev) => prev.filter((a) => a.id !== id));
   };
 
-  const startVoiceRecording = async () => {
+  const startVoiceRecording = async (e?: React.SyntheticEvent) => {
+    if (e) e.preventDefault();
+    if (isRecording) return;
+
     try {
       audioTones.playPttStart();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -134,8 +146,8 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
       const recorder = new MediaRecorder(stream);
       mediaRecorderRef.current = recorder;
 
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      recorder.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
       };
 
       recorder.start(100);
@@ -146,7 +158,7 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
         setRecordingDuration((prev) => prev + 1);
       }, 1000);
 
-      // Web Speech API fallback
+      // Web Speech API
       const SpeechRecognition =
         (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
@@ -161,7 +173,6 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
           }
           if (transcript) {
             setText((prev) => (prev ? `${prev} ${transcript}` : transcript));
-            setShowTextInput(true); // Auto open to show live text
           }
         };
         recognition.start();
@@ -172,7 +183,8 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     }
   };
 
-  const stopVoiceRecording = () => {
+  const stopVoiceRecording = (e?: React.SyntheticEvent) => {
+    if (e) e.preventDefault();
     if (mediaRecorderRef.current && isRecording) {
       audioTones.playPttRelease();
       const rec = mediaRecorderRef.current as any;
@@ -186,20 +198,17 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
       setIsRecording(false);
       if (timerRef.current) clearInterval(timerRef.current);
 
-      // We auto-send if there's text/voice captured, or wait for user to click send?
-      // Since it's a visual assistant, auto-submit after releasing is good.
-      if (text.trim() || attachments.length > 0) {
-          // Delay just slightly so speech recog finishes
-          setTimeout(() => {
-            handleSubmit(undefined, true);
-          }, 300);
-      }
+      setTimeout(() => {
+        handleSubmit(undefined, true);
+      }, 300);
     }
   };
 
   const handleSubmit = (e?: React.FormEvent, forceSubmit?: boolean) => {
     if (e) e.preventDefault();
     if (!text.trim() && attachments.length === 0) return;
+
+    audioTones.playProcessingStart();
 
     let combinedPrompt = text.trim();
 
@@ -231,6 +240,7 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     setText("");
     setAttachments([]);
     setShowTextInput(false);
+    setIsLockedOpen(false);
   };
 
   const handleKeyDownTextarea = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -240,33 +250,31 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     }
   };
 
-  // Planets styling and positioning calculation
   const planetClasses =
-    "absolute flex items-center justify-center w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700/80 text-zinc-300 shadow-xl transition-all duration-500 hover:bg-zinc-800 hover:text-white hover:scale-110 z-10 cursor-pointer";
+    "absolute flex items-center justify-center w-11 h-11 rounded-full bg-zinc-900 border border-zinc-700/80 text-zinc-300 shadow-2xl transition-all duration-300 hover:bg-zinc-800 hover:text-white hover:scale-110 active:scale-95 z-20 cursor-pointer select-none touch-none";
 
-  // When hovered, planets expand outwards
-  const textPlanetStyle = isHovered
-    ? { transform: "translate(60px, -40px) scale(1)", opacity: 1 }
-    : { transform: "translate(0px, 0px) scale(0.5)", opacity: 0, pointerEvents: "none" as const };
+  const textPlanetStyle = isOpen
+    ? { transform: "translate(65px, -45px) scale(1)", opacity: 1 }
+    : { transform: "translate(0px, 0px) scale(0.3)", opacity: 0, pointerEvents: "none" as const };
 
-  const micPlanetStyle = isHovered
-    ? { transform: "translate(80px, 10px) scale(1)", opacity: 1 }
-    : { transform: "translate(0px, 0px) scale(0.5)", opacity: 0, pointerEvents: "none" as const };
+  const micPlanetStyle = isOpen
+    ? { transform: "translate(85px, 15px) scale(1)", opacity: 1 }
+    : { transform: "translate(0px, 0px) scale(0.3)", opacity: 0, pointerEvents: "none" as const };
 
-  const filePlanetStyle = isHovered
-    ? { transform: "translate(30px, -70px) scale(1)", opacity: 1 }
-    : { transform: "translate(0px, 0px) scale(0.5)", opacity: 0, pointerEvents: "none" as const };
+  const filePlanetStyle = isOpen
+    ? { transform: "translate(30px, -75px) scale(1)", opacity: 1 }
+    : { transform: "translate(0px, 0px) scale(0.3)", opacity: 0, pointerEvents: "none" as const };
 
   return (
     <div
       ref={widgetRef}
-      className="fixed bottom-8 left-8 z-[50]"
+      className="fixed bottom-8 left-8 z-[50] p-4 -m-4"
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
       {/* Expanded Text/File Input Panel */}
       <div
-        className={`absolute bottom-full left-0 mb-4 bg-zinc-950/90 backdrop-blur-xl border border-zinc-800/80 rounded-2xl shadow-2xl transition-all duration-300 overflow-hidden ${
+        className={`absolute bottom-full left-0 mb-4 bg-zinc-950/95 backdrop-blur-xl border border-zinc-800/90 rounded-2xl shadow-2xl transition-all duration-300 overflow-hidden ${
           showTextInput ? "w-80 opacity-100 translate-y-0" : "w-0 opacity-0 translate-y-4 pointer-events-none"
         }`}
       >
@@ -316,27 +324,41 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
       </div>
 
       {/* Solar System Core */}
-      <div className="relative w-14 h-14">
+      <div className="relative w-14 h-14 select-none">
         {/* The Sun (Main small orb) */}
         <div 
-          className="absolute inset-0 rounded-full bg-gradient-to-br from-[#1d4ed8] to-[#0f172a] shadow-[0_0_30px_rgba(29,78,216,0.3)] z-20 flex items-center justify-center cursor-pointer hover:shadow-[0_0_40px_rgba(29,78,216,0.5)] transition-shadow duration-300"
-          onClick={() => setShowTextInput(!showTextInput)}
+          className="absolute inset-0 rounded-full bg-gradient-to-br from-[#1d4ed8] to-[#0f172a] shadow-[0_0_30px_rgba(29,78,216,0.4)] z-30 flex items-center justify-center cursor-pointer hover:shadow-[0_0_40px_rgba(29,78,216,0.6)] transition-all duration-300"
+          onClick={() => {
+            setIsLockedOpen((prev) => !prev);
+            setShowTextInput((prev) => !prev);
+          }}
         >
           <div className="w-8 h-8 rounded-full bg-gradient-to-tl from-[#3b82f6]/40 to-transparent blur-sm" />
           {isRecording && (
-            <div className="absolute inset-0 rounded-full border-2 border-red-500 animate-ping opacity-50" />
+            <div className="absolute inset-0 rounded-full border-2 border-red-500 animate-ping opacity-60" />
           )}
         </div>
 
         {/* Orbiting Planets */}
         
         {/* Planet 1: Text Input */}
-        <div style={textPlanetStyle} className={planetClasses} onClick={() => setShowTextInput(!showTextInput)}>
+        <div
+          style={textPlanetStyle}
+          className={planetClasses}
+          onClick={() => {
+            setShowTextInput(true);
+            setIsLockedOpen(true);
+          }}
+        >
           <Type className="w-4 h-4" />
         </div>
 
         {/* Planet 2: File Upload */}
-        <div style={filePlanetStyle} className={planetClasses} onClick={() => fileInputRef.current?.click()}>
+        <div
+          style={filePlanetStyle}
+          className={planetClasses}
+          onClick={() => fileInputRef.current?.click()}
+        >
           <Paperclip className="w-4 h-4" />
           <input
             type="file"
@@ -347,7 +369,7 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
           />
         </div>
 
-        {/* Planet 3: Voice PTT */}
+        {/* Planet 3: Voice PTT (Desktop Mouse + Mobile Touch Support) */}
         <div
           style={micPlanetStyle}
           className={`${planetClasses} ${isRecording ? "bg-red-500 text-white border-red-400" : ""}`}
@@ -355,6 +377,7 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
           onMouseUp={stopVoiceRecording}
           onTouchStart={startVoiceRecording}
           onTouchEnd={stopVoiceRecording}
+          onTouchCancel={stopVoiceRecording}
         >
           <Mic className={`w-4 h-4 ${isRecording ? "animate-pulse" : ""}`} />
         </div>
@@ -362,3 +385,4 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     </div>
   );
 }
+

@@ -20,6 +20,10 @@ export interface UseFridaySocketReturn {
   checkpointInfo: { actionType: string; description: string; onConfirm: () => void; onCancel: () => void } | null;
   sendTurn: (prompt: string) => void;
   audioLevel: number;
+  liveTranscript: string;
+  startListening: () => void;
+  stopListening: () => void;
+  toggleListening: () => void;
 }
 
 export function useFridaySocket(): UseFridaySocketReturn {
@@ -327,18 +331,91 @@ export function useFridaySocket(): UseFridaySocketReturn {
     []
   );
 
-  // Auto transition to idle after audio finishes
-  useEffect(() => {
-     if (orbState === 'talking' && !isPlayingRef.current && audioQueueRef.current.length === 0) {
-        const checkEnd = setInterval(() => {
-           if (!isPlayingRef.current && audioQueueRef.current.length === 0) {
-              setOrbState("idle");
-              clearInterval(checkEnd);
-           }
-        }, 1000);
-        return () => clearInterval(checkEnd);
-     }
-  }, [orbState]);
+  const [liveTranscript, setLiveTranscript] = useState("");
+  const recognitionRef = useRef<any>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+
+  const startListening = useCallback(() => {
+    if (typeof window === "undefined") return;
+    initAudio();
+    audioTones.playPttStart();
+    setOrbState("listening");
+    setLiveTranscript("");
+
+    // Web Speech API
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+    if (SpeechRecognition) {
+      try {
+        const recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.lang = "en-US";
+
+        recognition.onresult = (event: any) => {
+          let currentText = "";
+          for (let i = 0; i < event.results.length; i++) {
+            currentText += event.results[i][0].transcript;
+          }
+          setLiveTranscript(currentText);
+        };
+
+        recognition.onerror = (err: any) => {
+          console.warn("[SpeechRecognition error]:", err);
+        };
+
+        recognition.start();
+        recognitionRef.current = recognition;
+      } catch (err) {
+        console.warn("[SpeechRecognition failed to start]:", err);
+      }
+    }
+
+    // MediaRecorder for mic access indicator
+    navigator.mediaDevices?.getUserMedia({ audio: true }).then((stream) => {
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+    }).catch((err) => {
+      console.warn("[GetUserMedia error]:", err);
+    });
+  }, []);
+
+  const stopListening = useCallback(() => {
+    audioTones.playPttRelease();
+    if (recognitionRef.current) {
+      try {
+        recognitionRef.current.stop();
+      } catch {}
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current) {
+      try {
+        mediaRecorderRef.current.stop();
+        mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
+      } catch {}
+      mediaRecorderRef.current = null;
+    }
+
+    // Send the captured transcript if available
+    setLiveTranscript((finalText) => {
+      if (finalText.trim()) {
+        sendTurn(finalText.trim());
+      } else {
+        setOrbState("idle");
+      }
+      return finalText;
+    });
+  }, [sendTurn]);
+
+  const toggleListening = useCallback(() => {
+    if (orbState === "listening") {
+      stopListening();
+    } else if (orbState === "idle") {
+      startListening();
+    }
+  }, [orbState, startListening, stopListening]);
 
   return {
     orbState,
@@ -349,5 +426,9 @@ export function useFridaySocket(): UseFridaySocketReturn {
     checkpointInfo,
     sendTurn,
     audioLevel,
+    liveTranscript,
+    startListening,
+    stopListening,
+    toggleListening,
   };
 }

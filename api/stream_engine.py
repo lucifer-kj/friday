@@ -130,7 +130,7 @@ async def stream_llama_server(prompt: str) -> AsyncGenerator[str, None]:
         logger.error(f"Failed to reach llama-server: {e}")
 
 
-_CLAUSE_BOUNDARY = re.compile(r'(?<!\d)[.!?](?=\s|$)|,(?=\s)')
+_CLAUSE_BOUNDARY = re.compile(r'(?<!\d)[.!?](?=\s|$)')
 
 
 async def stream_pipeline(
@@ -148,6 +148,16 @@ async def stream_pipeline(
     6. Synthesizes audio in-memory via Piper native bindings.
     """
     t_start = time.time()
+
+    # Priority 0 Crisis Safety Gate
+    if intent_router.is_crisis_query(prompt_text):
+        logger.warning(f"[Stream Engine Crisis Intercepted] Query: '{prompt_text}'")
+        crisis_reply = intent_router.CRISIS_RESPONSE_TEXT
+        yield {"type": "token", "content": crisis_reply}
+        pcm = await synthesize_clause(crisis_reply)
+        if pcm:
+            yield {"type": "audio", "content": pcm}
+        return
 
     # Classify execution mode (single_shot vs. plan_mode)
     exec_classification = intent_router.classify_execution_mode(prompt_text)

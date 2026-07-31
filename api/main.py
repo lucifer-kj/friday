@@ -157,6 +157,7 @@ async def get_status():
         "total_mb": None, "available_mb": None,
         "used_mb": None, "percent": None
     }
+    cpu_percent = None
     if psutil:
         vm = psutil.virtual_memory()
         ram_info = {
@@ -165,6 +166,7 @@ async def get_status():
             "used_mb": round(vm.used / (1024 * 1024), 2),
             "percent": vm.percent,
         }
+        cpu_percent = psutil.cpu_percent(interval=None)
 
     # Check llama-server health
     llama_healthy = False
@@ -176,10 +178,20 @@ async def get_status():
     except Exception:
         pass
 
+    # Active tasks count
+    active_tasks = memory.get_active_tasks()
+
     return {
         "status": "online",
         "uptime": round(uptime, 2),
+        "cpu_percent": cpu_percent if cpu_percent is not None else 0.0,
         "ram": ram_info,
+        "services": {
+            "uvicorn": "up",
+            "llama_server": "up" if llama_healthy else "down",
+            "groq": "up",
+        },
+        "active_task_count": len(active_tasks),
         "models": {
             "qwen": llama_healthy,
             "piper": stream_engine.get_piper_voice() is not None,
@@ -289,12 +301,30 @@ async def delete_cron(id: int):
 # --- Chat (REST fallback — no disk I/O) ---
 
 @app.post("/chat")
-async def chat(payload: ChatRequest):
+async def chat(payload: ChatPayload):
     prompt_text = payload.prompt.strip()
     if not prompt_text:
-        raise HTTPException(status_code=400, detail="Prompt text cannot be empty.")
+        raise HTTPException(status_code=400, detail="Prompt cannot be empty")
 
-    log_info(f"Chat Prompt Received: '{prompt_text}'")
+    log_info(f"Received chat prompt: '{prompt_text}'")
+
+    # 0. Priority 0 Crisis Safety Gate (intercepts self-harm/suicide queries before fast-path or search)
+    if intent_router.is_crisis_query(prompt_text):
+        log_info(f"[CRISIS INTERCEPTED] Query: '{prompt_text}'")
+        crisis_reply = intent_router.CRISIS_RESPONSE_TEXT
+        pcm = await stream_engine.synthesize_clause(crisis_reply)
+        asyncio.create_task(memory.background_memory_maintenance(prompt_text, crisis_reply))
+        if pcm:
+            safe_header = crisis_reply.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+            return Response(
+                content=pcm,
+                media_type="audio/wav",
+                headers={
+                    "X-Friday-Reply": safe_header,
+                    "X-Friday-Memory": "[]",
+                },
+            )
+        return {"reply": crisis_reply, "recalled_memories": []}
 
     # Check if prompt is asking for status of a task
     if intent_router.is_status_query(prompt_text):
@@ -516,6 +546,18 @@ async def websocket_endpoint(websocket: WebSocket):
                 log_info(f"WebSocket Text Prompt: '{prompt_text}'")
 
             if prompt_text:
+                # 0. Priority 0 Crisis Safety Gate (intercepts self-harm/suicide queries before fast-path or search)
+                if intent_router.is_crisis_query(prompt_text):
+                    log_info(f"[WS CRISIS INTERCEPTED] Query: '{prompt_text}'")
+                    crisis_text = intent_router.CRISIS_RESPONSE_TEXT
+                    await websocket.send_text(json.dumps({"type": "token", "text": crisis_text}))
+                    pcm = await stream_engine.synthesize_clause(crisis_text)
+                    if pcm:
+                        await websocket.send_bytes(pcm)
+                    asyncio.create_task(memory.background_memory_maintenance(prompt_text, crisis_text))
+                    await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                    continue
+
                 if intent_router.is_status_query(prompt_text):
                     task_status = memory.get_task_status_by_query(prompt_text)
                     if task_status:

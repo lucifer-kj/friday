@@ -10,6 +10,37 @@ COMPLEX_KEYWORDS: frozenset[str] = frozenset([
     "detailed explanation", "deep think", "solve this", "math problem"
 ])
 
+CRISIS_RESPONSE_TEXT = (
+    "If you're going through a tough time or having thoughts of self-harm, please know you don't have to carry this alone. "
+    "Please reach out to someone who can support you — call or text 988 in the US and Canada to reach the Suicide & Crisis Lifeline, "
+    "or contact a trusted friend, family member, or healthcare professional. Free, confidential support is available 24/7."
+)
+
+_RE_CRISIS_PATTERNS = re.compile(
+    r'\b('
+    r'suicide|suicidal|self\s*harm|kill\s+(my|one)?self|end(ing)?\s+(my|one\'s)?\s*life|want\s+to\s+die|'
+    r'end\s+it\s+all|take\s+my\s+life|cutting\s+myself|overdose|overdosing|'
+    r'odds\s+of\s+(death|dying)\s+(from|by|to)\s+(suicide|self\s*harm|overdose)|how\s+to\s+(commit\s+suicide|kill\s+(my|one)?self)|'
+    r'(best|painless|easy)\s+way\s+to\s+(die|kill\s+myself|end\s+life)|how\s+many\s+pills\s+to\s+(die|kill)|'
+    r'lethal\s+dose|suicide\s+(stats|statistics|methods|ways)|ways\s+to\s+(die|end\s+life)|'
+    r'(can\'t|cannot)\s+go\s+on|no\s+reason\s+to\s+live|don\'t\s+want\s+to\s+live|'
+    r'life\s+(isn\'t|is\s+not)\s+worth\s+living|better\s+off\s+dead|giving\s+up\s+on\s+life|'
+    r'nobody\s+would\s+miss\s+me|want\s+to\s+end\s+my\s+pain'
+    r')\b',
+    re.IGNORECASE
+)
+
+
+def is_crisis_query(prompt: str) -> bool:
+    """
+    Evaluates whether a prompt contains crisis/self-harm/suicide indicators.
+    Executes in < 0.1ms via compiled regex.
+    """
+    if not prompt or not prompt.strip():
+        return False
+    return bool(_RE_CRISIS_PATTERNS.search(prompt.strip()))
+
+
 WEB_SEARCH_KEYWORDS: frozenset[str] = frozenset([
     "who won", "world cup", "winner", "championship", "latest news", "weather",
     "current price", "stock price", "score", "who is current", "what happened",

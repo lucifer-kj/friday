@@ -60,6 +60,11 @@ export function useFridaySocket(): UseFridaySocketReturn {
   const nextPlayTimeRef = useRef(0);
   const animationFrameRef = useRef<number>(0);
 
+  // Active Source node tracking to allow immediate audio interruption
+  const activeSourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
+  // Turn end packet flag tracking
+  const hasEndedRef = useRef(false);
+
   // Initialize Audio Context on first interaction
   const initAudio = () => {
     if (!audioContextRef.current) {
@@ -88,9 +93,30 @@ export function useFridaySocket(): UseFridaySocketReturn {
     animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
   };
 
+  // Helper to stop current audio playback and clear audio queues
+  const stopAudio = useCallback(() => {
+    if (activeSourceNodeRef.current) {
+      try {
+        activeSourceNodeRef.current.stop();
+      } catch (err) {
+        // Source node might have already stopped
+      }
+      activeSourceNodeRef.current = null;
+    }
+    audioQueueRef.current = [];
+    isPlayingRef.current = false;
+    nextPlayTimeRef.current = 0;
+    setAudioLevel(0);
+  }, []);
+
   const playNextAudioChunk = async () => {
     if (!audioContextRef.current || audioQueueRef.current.length === 0) {
       isPlayingRef.current = false;
+      if (hasEndedRef.current) {
+        setOrbState("idle");
+        audioTones.playCompletionChime();
+        hasEndedRef.current = false;
+      }
       return;
     }
     
@@ -102,20 +128,28 @@ export function useFridaySocket(): UseFridaySocketReturn {
       const source = audioContextRef.current.createBufferSource();
       source.buffer = audioBuffer;
       source.connect(analyserRef.current!);
+      activeSourceNodeRef.current = source;
       
       const startTime = Math.max(audioContextRef.current.currentTime, nextPlayTimeRef.current);
       source.start(startTime);
       nextPlayTimeRef.current = startTime + audioBuffer.duration;
       
       source.onended = () => {
-        if (audioContextRef.current && audioContextRef.current.currentTime >= nextPlayTimeRef.current - 0.1) {
+        if (activeSourceNodeRef.current === source) {
+          activeSourceNodeRef.current = null;
+        }
+        
+        if (audioQueueRef.current.length > 0) {
           playNextAudioChunk();
+        } else {
+          isPlayingRef.current = false;
+          if (hasEndedRef.current) {
+            setOrbState("idle");
+            audioTones.playCompletionChime();
+            hasEndedRef.current = false;
+          }
         }
       };
-      
-      if (audioQueueRef.current.length > 0) {
-        playNextAudioChunk();
-      }
       
     } catch (err) {
       console.error("[Friday Audio] Failed to decode audio chunk:", err);
@@ -252,10 +286,12 @@ export function useFridaySocket(): UseFridaySocketReturn {
             },
           });
         } else if (msg.type === "end") {
+          hasEndedRef.current = true;
           // If we have queued audio, wait for it to finish before returning to idle
           if (audioQueueRef.current.length === 0 && !isPlayingRef.current) {
              setOrbState("idle");
              audioTones.playCompletionChime();
+             hasEndedRef.current = false;
           }
           if (taskTimerRef.current) clearInterval(taskTimerRef.current);
         } else if (msg.type === "error") {
@@ -287,7 +323,10 @@ export function useFridaySocket(): UseFridaySocketReturn {
     (prompt: string) => {
       if (!prompt.trim()) return;
 
-      initAudio(); // Required to unlock Web Audio API on user gesture
+      // Unlock context & interrupt any active audio
+      initAudio(); 
+      stopAudio();
+      hasEndedRef.current = false;
 
       // Add User Message to thread
       setMessages((prev) => [
@@ -328,7 +367,7 @@ export function useFridaySocket(): UseFridaySocketReturn {
           .catch(() => setOrbState("idle"));
       }
     },
-    []
+    [stopAudio]
   );
 
   const [liveTranscript, setLiveTranscript] = useState("");
@@ -337,7 +376,12 @@ export function useFridaySocket(): UseFridaySocketReturn {
 
   const startListening = useCallback(() => {
     if (typeof window === "undefined") return;
+    
+    // Unlock context & interrupt active playback
     initAudio();
+    stopAudio();
+    hasEndedRef.current = false;
+
     audioTones.playPttStart();
     setOrbState("listening");
     setLiveTranscript("");
@@ -380,7 +424,7 @@ export function useFridaySocket(): UseFridaySocketReturn {
     }).catch((err) => {
       console.warn("[GetUserMedia error]:", err);
     });
-  }, []);
+  }, [stopAudio]);
 
   const stopListening = useCallback(() => {
     audioTones.playPttRelease();

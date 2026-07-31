@@ -4,6 +4,10 @@ import time
 import asyncio
 import logging
 import re
+import ast
+import operator
+import datetime
+import json
 from typing import Dict, Any, List, Optional, Callable
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
@@ -265,6 +269,115 @@ async def _handler_web_search(args: Dict[str, Any]) -> Dict[str, Any]:
         return {"query": query, "error": str(e), "results": []}
 
 
+# ── New Math, Conversion, and Weather Tools ───────────────────────────────
+
+def _safe_eval(expr: str):
+    allowed_operators = {
+        ast.Add: operator.add,
+        ast.Sub: operator.sub,
+        ast.Mult: operator.mul,
+        ast.Div: operator.truediv,
+        ast.Pow: operator.pow,
+        ast.USub: operator.neg,
+        ast.UAdd: operator.pos,
+    }
+    def eval_node(node):
+        if isinstance(node, ast.Num):
+            return node.n
+        elif isinstance(node, ast.Constant):
+            return node.value
+        elif isinstance(node, ast.BinOp):
+            return allowed_operators[type(node.op)](eval_node(node.left), eval_node(node.right))
+        elif isinstance(node, ast.UnaryOp):
+            return allowed_operators[type(node.op)](eval_node(node.operand))
+        else:
+            raise TypeError(f"Unsupported mathematical operator: {type(node).__name__}")
+    parsed = ast.parse(expr, mode='eval').body
+    return eval_node(parsed)
+
+
+async def _handler_safe_calculator(args: Dict[str, Any]) -> Dict[str, Any]:
+    expression = args.get("expression")
+    if not expression:
+        raise ValueError("Expression is required")
+    try:
+        res = _safe_eval(expression)
+        return {"expression": expression, "result": res, "status": "success"}
+    except Exception as e:
+        return {"expression": expression, "error": str(e), "status": "error"}
+
+
+async def _handler_datetime_provider(args: Dict[str, Any]) -> Dict[str, Any]:
+    now = datetime.datetime.now()
+    return {
+        "iso": now.isoformat(),
+        "date": now.strftime("%Y-%m-%d"),
+        "time": now.strftime("%H:%M:%S"),
+        "weekday": now.strftime("%A"),
+        "timestamp": time.time()
+    }
+
+
+async def _handler_regex_extractor(args: Dict[str, Any]) -> Dict[str, Any]:
+    text = args.get("text")
+    pattern = args.get("pattern")
+    if text is None or pattern is None:
+        raise ValueError("Both text and pattern are required")
+    matches = re.findall(pattern, text)
+    return {"pattern": pattern, "matches": matches, "count": len(matches)}
+
+
+async def _handler_json_validator(args: Dict[str, Any]) -> Dict[str, Any]:
+    json_str = args.get("json_str")
+    if json_str is None:
+        raise ValueError("json_str is required")
+    try:
+        parsed = json.loads(json_str)
+        return {"valid": True, "parsed": parsed}
+    except Exception as e:
+        return {"valid": False, "error": str(e)}
+
+
+async def _handler_unit_converter(args: Dict[str, Any]) -> Dict[str, Any]:
+    value = float(args.get("value", 0))
+    from_unit = args.get("from_unit", "").lower().strip()
+    to_unit = args.get("to_unit", "").lower().strip()
+
+    conversions = {
+        ("c", "f"): lambda v: (v * 9/5) + 32,
+        ("f", "c"): lambda v: (v - 32) * 5/9,
+        ("kg", "lbs"): lambda v: v * 2.20462,
+        ("lbs", "kg"): lambda v: v / 2.20462,
+        ("m", "ft"): lambda v: v * 3.28084,
+        ("ft", "m"): lambda v: v / 3.28084,
+        ("km", "mi"): lambda v: v * 0.621371,
+        ("mi", "km"): lambda v: v / 0.621371,
+    }
+    pair = (from_unit, to_unit)
+    if pair in conversions:
+        res = conversions[pair](value)
+        return {"value": value, "from_unit": from_unit, "to_unit": to_unit, "result": res}
+    else:
+        return {"error": f"Unsupported conversion pair: {from_unit} to {to_unit}"}
+
+
+async def _handler_get_weather(args: Dict[str, Any]) -> Dict[str, Any]:
+    latitude = args.get("latitude")
+    longitude = args.get("longitude")
+    if latitude is None or longitude is None:
+        raise ValueError("Both latitude and longitude are required")
+    try:
+        import httpx
+        url = f"https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current_weather=true"
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            r = await client.get(url)
+            if r.status_code != 200:
+                return {"error": f"Open-Meteo returned status code {r.status_code}"}
+            return r.json()
+    except Exception as e:
+        return {"error": str(e)}
+
+
 # ── Registry Class Definition ───────────────────────────────────────────────
 
 class ToolRegistry:
@@ -406,6 +519,119 @@ registry.register(
         "required": ["query"]
     },
     handler=_handler_web_search
+)
+
+# 7. safe_calculator
+registry.register(
+    name="safe_calculator",
+    description="AST-based safe python math evaluation of simple mathematical expressions without code side-effects.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "expression": {
+                "type": "string",
+                "description": "Mathematical expression to evaluate, e.g. '(15000 * 0.05) / 12'"
+            }
+        },
+        "required": ["expression"]
+    },
+    handler=_handler_safe_calculator
+)
+
+# 8. datetime_provider
+registry.register(
+    name="datetime_provider",
+    description="Returns the current system ISO timestamp, date, time, and day of the week.",
+    parameters={
+        "type": "object",
+        "properties": {},
+        "required": []
+    },
+    handler=_handler_datetime_provider
+)
+
+# 9. regex_extractor
+registry.register(
+    name="regex_extractor",
+    description="Extracts all matches of a specified regular expression pattern from text payload.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "text": {
+                "type": "string",
+                "description": "Input text to extract patterns from"
+            },
+            "pattern": {
+                "type": "string",
+                "description": "Regex pattern, e.g. '\\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Z|a-z]{2,}\\b'"
+            }
+        },
+        "required": ["text", "pattern"]
+    },
+    handler=_handler_regex_extractor
+)
+
+# 10. json_validator
+registry.register(
+    name="json_validator",
+    description="Validates if a string is a valid JSON payload and parses it.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "json_str": {
+                "type": "string",
+                "description": "String payload to validate"
+            }
+        },
+        "required": ["json_str"]
+    },
+    handler=_handler_json_validator
+)
+
+# 11. unit_converter
+registry.register(
+    name="unit_converter",
+    description="Converts physical quantities between units (temperature: c/f, mass: kg/lbs, length: m/ft, km/mi).",
+    parameters={
+        "type": "object",
+        "properties": {
+            "value": {
+                "type": "number",
+                "description": "Value to convert"
+            },
+            "from_unit": {
+                "type": "string",
+                "description": "Source unit indicator (c, f, kg, lbs, m, ft, km, mi)"
+            },
+            "to_unit": {
+                "type": "string",
+                "description": "Target unit indicator (c, f, kg, lbs, m, ft, km, mi)"
+            }
+        },
+        "required": ["value", "from_unit", "to_unit"]
+    },
+    handler=_handler_unit_converter
+)
+
+# 12. get_weather
+registry.register(
+    name="get_weather",
+    description="Fetches real-time weather information for a specific location using open-meteo's free API endpoint.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "latitude": {
+                "type": "number",
+                "description": "Latitude coordinate of target location"
+            },
+            "longitude": {
+                "type": "number",
+                "description": "Longitude coordinate of target location"
+            }
+        },
+        "required": ["latitude", "longitude"]
+    },
+    handler=_handler_get_weather
 )
 
 

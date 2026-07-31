@@ -1,18 +1,18 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { OrbVisualizer, OrbState, CheckpointInfo } from "../OrbVisualizer";
-import { Mic, ArrowRight, Cpu, HardDrive } from "lucide-react";
+import { Mic, ArrowRight, HardDrive, Cpu } from "lucide-react";
+import { OrbVisualizer, OrbState } from "@/components/OrbVisualizer";
 
 export interface DashboardViewProps {
   orbState?: OrbState;
   audioLevel?: number;
-  checkpointInfo?: CheckpointInfo | null;
+  checkpointInfo?: { actionType: string; description: string; onConfirm: () => void; onCancel: () => void } | null;
   onOrbClick?: () => void;
   transcript?: string;
   liveTranscript?: string;
-  messages?: { id: string; sender: "user" | "friday"; text: string; timestamp: string }[];
-  onSendMessage?: (message: string) => void;
+  messages?: Array<{ id: string; sender: "user" | "friday"; text: string; timestamp: string }>;
+  onSendMessage?: (text: string) => void;
   onOptimizeResources?: () => void;
   memoryUsage?: number;
   cpuLoad?: number;
@@ -25,29 +25,21 @@ export interface DashboardViewProps {
   isConnected?: boolean;
 }
 
-// Pure Circular Ring with Icon Centered Inside — no numerics, no labels, no container
-function IconOnlyProgressRing({
-  value,
-  icon: Icon,
-  size = 38,
-  strokeWidth = 3,
-  color = "text-cyan-400",
-}: {
+interface IconOnlyProgressRingProps {
   value: number;
   icon: React.ComponentType<{ className?: string }>;
-  size?: number;
-  strokeWidth?: number;
-  color?: string;
-}) {
+  color: string;
+}
+
+function IconOnlyProgressRing({ value, icon: Icon, color }: IconOnlyProgressRingProps) {
+  const size = 32;
+  const strokeWidth = 2.5;
   const radius = (size - strokeWidth) / 2;
-  const circumference = 2 * Math.PI * radius;
+  const circumference = radius * 2 * Math.PI;
   const offset = circumference - (value / 100) * circumference;
 
   return (
-    <div
-      className="relative inline-flex items-center justify-center shrink-0"
-      style={{ width: size, height: size }}
-    >
+    <div className="relative flex items-center justify-center w-8 h-8" title={`System metric: ${value}%`}>
       <svg className="w-full h-full transform -rotate-90">
         <circle
           cx={size / 2}
@@ -100,6 +92,7 @@ export function DashboardView({
   const [statusText, setStatusText] = useState("IDLE");
   const [hasInteracted, setHasInteracted] = useState(false);
   const spacePressed = useRef(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Determine if we are in "home" (pre-interaction) or "active" state
   const isHomeState = !hasInteracted && orbState === "idle" && messages.length === 0;
@@ -174,6 +167,15 @@ export function DashboardView({
   // Get the last user message
   const lastUserMsg = [...messages].reverse().find((m) => m.sender === "user");
 
+  // Auto-scroll long response containers to the bottom as text stream comes in
+  useEffect(() => {
+    if (scrollContainerRef.current) {
+      scrollContainerRef.current.scrollTop = scrollContainerRef.current.scrollHeight;
+    }
+  }, [lastFridayMsg?.text, orbState]);
+
+  const isResponseLarge = lastFridayMsg && (lastFridayMsg.text.length > 120 || lastFridayMsg.text.includes("\n"));
+
   return (
     <div className="relative h-full w-full bg-[#09090b] text-[#fafafa] font-sans flex flex-col overflow-hidden select-none">
       {/* Background Ambient Radial Cyan Aura */}
@@ -232,27 +234,34 @@ export function DashboardView({
 
         {/* ACTIVE STATE: Beautifully Centered Transcription Flow */}
         {!isHomeState && (
-          <div className="w-full max-w-xl flex flex-col items-center justify-center text-center px-4 mb-6">
+          <div className="w-full max-w-xl flex flex-col items-center justify-center text-center px-4 mb-6 min-h-0">
             {/* User message serving as muted query context */}
             {lastUserMsg && (
-              <div className="text-[11px] font-sans text-zinc-500 uppercase tracking-widest mb-3 max-w-lg truncate">
-                Query // "{lastUserMsg.text}"
+              <div className="text-[11px] font-sans text-zinc-500 tracking-wider mb-3 max-w-lg truncate">
+                "{lastUserMsg.text}"
               </div>
             )}
 
             {/* Main Streaming Transcription area */}
-            <div className="min-h-[48px] flex items-center justify-center w-full">
+            <div className="min-h-[48px] flex items-center justify-center w-full min-h-0">
               {orbState === "listening" ? (
                 <p className="text-lg sm:text-xl font-serif font-light text-[#a8c8e8] leading-relaxed text-balance">
                   {liveTranscript || "Listening... Speak now"}
                 </p>
               ) : lastFridayMsg ? (
-                <p className="text-xl sm:text-2xl font-serif font-light text-zinc-100 leading-relaxed text-balance italic">
-                  "{lastFridayMsg.text}"
-                  {orbState === "talking" && (
-                    <span className="inline-block w-1.5 h-4 bg-cyan-400 ml-1.5 animate-pulse rounded-sm align-middle" />
-                  )}
-                </p>
+                isResponseLarge ? (
+                  /* Contained, smaller-font frosted glass box for large text outputs */
+                  <div
+                    ref={scrollContainerRef}
+                    className="w-full max-h-[140px] overflow-y-auto px-4 py-3 bg-white/5 border border-white/5 backdrop-blur-md rounded-xl text-left select-text scrollbar-thin scrollbar-thumb-zinc-800 text-xs sm:text-sm text-zinc-200 leading-relaxed italic"
+                  >
+                    {lastFridayMsg.text}
+                  </div>
+                ) : (
+                  <p className="text-xl sm:text-2xl font-serif font-light text-zinc-100 leading-relaxed text-balance italic">
+                    "{lastFridayMsg.text}"
+                  </p>
+                )
               ) : orbState === "processing" ? (
                 <div className="flex items-center gap-1.5 py-2">
                   <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "0ms" }} />

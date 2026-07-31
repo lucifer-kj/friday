@@ -44,13 +44,12 @@ def is_crisis_query(prompt: str) -> bool:
 WEB_SEARCH_KEYWORDS: frozenset[str] = frozenset([
     "who won", "world cup", "winner", "championship", "latest news", "weather",
     "current price", "stock price", "score", "who is current", "what happened",
-    "this year", "this month", "today", "recent", "release date", "when is",
+    "this year", "this month", "recent", "release date", "when is",
     "search for", "look up", "find out", "election", "presidential", "super bowl",
     "oscar", "grammy", "nobel prize", "search on", "search", "google", "look for",
-    "places to visit", "places", "visit", "recommend", "recommendations", "attractions",
+    "places to visit", "visit", "recommend", "recommendations", "attractions",
     "shillong", "trip", "tourist", "travel", "where to go", "what to see", "top 10",
-    "best places", "tell me", "what are", "give me", "list", "where is", "can you find",
-    "restaurant", "restaurants", "good restaurants", "nearby", "deals", "dining"
+    "best places", "restaurant", "restaurants", "good restaurants", "nearby", "deals", "dining"
 ])
 
 

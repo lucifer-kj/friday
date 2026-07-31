@@ -249,6 +249,29 @@ async def complete_task_endpoint(id: int):
     return {"status": "completed", "task_id": id}
 
 
+@app.post("/tasks/{id}/cancel")
+async def cancel_task_endpoint(id: int):
+    memory.cancel_task(id)
+    log_info(f"Task cancelled: #{id}")
+    return {"status": "cancelled", "task_id": id}
+
+
+@app.delete("/tasks/{id}")
+async def delete_task_endpoint(id: int):
+    success = memory.delete_task(id)
+    if not success:
+        raise HTTPException(status_code=404, detail=f"Task #{id} not found")
+    log_info(f"Task deleted: #{id}")
+    return {"status": "deleted", "task_id": id}
+
+
+@app.delete("/tasks")
+async def clear_tasks_endpoint(completed_only: bool = False):
+    count = memory.clear_all_tasks(completed_only=completed_only)
+    log_info(f"Cleared {count} tasks (completed_only={completed_only})")
+    return {"status": "cleared", "count": count}
+
+
 # --- Tools & Execution ---
 
 @app.get("/tools")
@@ -301,7 +324,7 @@ async def delete_cron(id: int):
 # --- Chat (REST fallback — no disk I/O) ---
 
 @app.post("/chat")
-async def chat(payload: ChatPayload):
+async def chat(payload: ChatRequest):
     prompt_text = payload.prompt.strip()
     if not prompt_text:
         raise HTTPException(status_code=400, detail="Prompt cannot be empty")

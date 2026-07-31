@@ -1,7 +1,7 @@
 "use client";
 
-import React from "react";
-import { X, Clock, CheckCircle2, AlertCircle, Circle, Activity } from "lucide-react";
+import React, { useState } from "react";
+import { X, Clock, CheckCircle2, AlertCircle, Circle, Activity, Ban } from "lucide-react";
 import { TaskStep } from "@/components/TaskChecklistPanel";
 
 export interface TaskRecapModalProps {
@@ -23,10 +23,27 @@ export function TaskRecapModal({
   steps,
   currentStepMessage = "Executing multi-step engine operations...",
 }: TaskRecapModalProps) {
+  const [cancelling, setCancelling] = useState(false);
+  const [isCancelled, setIsCancelled] = useState(false);
+
   if (!isOpen) return null;
 
   const completedSteps = steps.filter((s) => s.status === "completed").length;
   const percent = Math.round((completedSteps / (steps.length || 1)) * 100);
+
+  const handleCancel = async () => {
+    setCancelling(true);
+    try {
+      const res = await fetch(`/tasks/${taskId}/cancel`, { method: "POST" });
+      if (res.ok) {
+        setIsCancelled(true);
+      }
+    } catch (e) {
+      console.error("Failed to cancel task:", e);
+    } finally {
+      setCancelling(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-in fade-in duration-200">
@@ -52,7 +69,9 @@ export function TaskRecapModal({
         <div className="p-5 space-y-4">
           <div>
             <h3 className="text-sm font-semibold text-zinc-100 font-sans">{taskTitle}</h3>
-            <p className="text-xs text-zinc-400 mt-1">{currentStepMessage}</p>
+            <p className="text-xs text-zinc-400 mt-1">
+              {isCancelled ? "Task has been cancelled." : currentStepMessage}
+            </p>
           </div>
 
           {/* Metrics Overview Grid */}
@@ -96,13 +115,27 @@ export function TaskRecapModal({
         </div>
 
         {/* Modal Footer */}
-        <div className="flex justify-end px-5 py-3 border-t border-zinc-800 bg-zinc-950/60">
+        <div className="flex justify-between items-center px-5 py-3 border-t border-zinc-800 bg-zinc-950/60">
+          {!isCancelled ? (
+            <button
+              type="button"
+              onClick={handleCancel}
+              disabled={cancelling}
+              className="px-3 py-1.5 rounded-lg bg-red-950/80 border border-red-500/50 text-red-400 hover:bg-red-900 text-xs font-bold transition-all flex items-center gap-1.5"
+            >
+              <Ban className="w-3.5 h-3.5" />
+              <span>{cancelling ? "Cancelling..." : "Cancel Task"}</span>
+            </button>
+          ) : (
+            <span className="text-xs font-mono text-red-400 font-bold">Task Cancelled</span>
+          )}
+
           <button
             type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-semibold"
+            className="px-4 py-1.5 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-200 hover:border-zinc-700 text-xs transition-all"
           >
-            Close Recap
+            Close
           </button>
         </div>
       </div>

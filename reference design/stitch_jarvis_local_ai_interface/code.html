@@ -1,0 +1,364 @@
+<!DOCTYPE html><html class="dark" lang="en"><head>
+<meta charset="utf-8">
+<meta content="width=device-width, initial-scale=1.0" name="viewport">
+<title>FRIDAY — AI Assistant</title>
+<!-- Material Symbols -->
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet">
+<!-- Google Fonts: Geist and JetBrains Mono -->
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@100..900&amp;family=JetBrains+Mono:wght@100..800&amp;display=swap" rel="stylesheet">
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<style>
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        
+        body {
+            background-color: #0c0e12;
+            color: #e2e2e8;
+            overflow: hidden;
+        }
+
+        .grain-texture {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 50;
+            opacity: 0.03;
+            background-image: url(https://lh3.googleusercontent.com/aida-public/AB6AXuBqBHCRkqnQdqc_Y4YUIZzAk5jPei0FIPVumQmZ4mSi0BkCKZtfN9tanDZs5EUSwXtQrfRUz19an3nhbd1U_EfhNb765-WMz-hHA74-M5sccZEaU1pX8Ed4KM3H69ZBW-QOdOvFl5l-8keAquaedQsmtrZy27u6JU4Al-RfM_XO0cNmlzK8jlY1TGMpXWXua-BFtqL9xMPLLfeoze_cuOlhwyn_rE75JSYfnT8h1SP5kCfqkLLljInCTA);
+        }
+
+        /* Custom Glowing & Atmospheric Effects */
+        .orb-glow-container {
+            filter: drop-shadow(0 0 60px rgba(0, 219, 233, 0.3));
+            transition: filter 0.5s ease-in-out;
+        }
+
+        .glass-panel {
+            background: rgba(255, 255, 255, 0.03);
+            backdrop-filter: blur(24px);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.8);
+        }
+
+        .waveframe {
+            border-radius: 50%;
+            position: absolute;
+            border: 1px solid rgba(125, 244, 255, 0.15);
+            animation: pulse-wave 4s infinite ease-out;
+        }
+
+        @keyframes pulse-wave {
+            0% { transform: scale(0.8); opacity: 0.6; }
+            100% { transform: scale(1.6); opacity: 0; }
+        }
+
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
+
+        .command-bar-glow {
+            box-shadow: 0 -10px 40px -10px rgba(0, 219, 233, 0.15);
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); filter: blur(10px); }
+            to { opacity: 1; transform: translateY(0); filter: blur(0); }
+        }
+    </style>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "on-secondary-container": "#ddcdff",
+                    "inverse-on-surface": "#2f3035",
+                    "outline": "#849495",
+                    "on-tertiary-fixed": "#40000f",
+                    "on-surface": "#e2e2e8",
+                    "surface-tint": "#00dbe9",
+                    "primary": "#dbfcff",
+                    "on-error-container": "#ffdad6",
+                    "on-primary-fixed-variant": "#004f54",
+                    "background": "#0c0e12",
+                    "on-tertiary": "#67001d",
+                    "inverse-primary": "#006970",
+                    "on-secondary": "#3c0090",
+                    "secondary-fixed-dim": "#d1bcff",
+                    "inverse-surface": "#e2e2e8",
+                    "surface-dim": "#111318",
+                    "surface-container": "#1e2024",
+                    "surface-container-low": "#1a1c20",
+                    "error": "#ffb4ab",
+                    "surface-container-highest": "#333539",
+                    "on-primary": "#00363a",
+                    "on-tertiary-fixed-variant": "#91002d",
+                    "on-background": "#e2e2e8",
+                    "surface-variant": "#333539",
+                    "secondary-fixed": "#e9ddff",
+                    "primary-container": "#00f0ff",
+                    "surface-bright": "#37393e",
+                    "on-secondary-fixed-variant": "#5700c9",
+                    "tertiary": "#fff3f3",
+                    "primary-fixed-dim": "#00dbe9",
+                    "secondary-container": "#7000ff",
+                    "tertiary-fixed-dim": "#ffb2b8",
+                    "tertiary-fixed": "#ffdadb",
+                    "on-secondary-fixed": "#23005b",
+                    "tertiary-container": "#ffcdd0",
+                    "error-container": "#93000a",
+                    "secondary": "#d1bcff",
+                    "on-primary-fixed": "#002022",
+                    "primary-fixed": "#7df4ff",
+                    "surface": "#0c0e12",
+                    "surface-container-lowest": "#0c0e12",
+                    "on-tertiary-container": "#be003d",
+                    "surface-container-high": "#282a2e",
+                    "on-surface-variant": "#b9cacb",
+                    "outline-variant": "#3b494b",
+                    "on-primary-container": "#006970",
+                    "on-error": "#690005"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "spacing": {
+                    "xs": "4px",
+                    "xl": "80px",
+                    "sm": "12px",
+                    "max-content-width": "1200px",
+                    "sidebar-width": "280px",
+                    "md": "24px",
+                    "lg": "48px",
+                    "base": "8px"
+            },
+            "fontFamily": {
+                    "headline-md-mobile": ["Geist"],
+                    "headline-sm": ["Geist"],
+                    "headline-md": ["Geist"],
+                    "body-md": ["Geist"],
+                    "display-lg": ["Geist"],
+                    "label-mono": ["JetBrains Mono"],
+                    "body-lg": ["Geist"]
+            },
+            "fontSize": {
+                    "headline-md-mobile": ["28px", {"lineHeight": "1.2", "fontWeight": "600"}],
+                    "headline-sm": ["24px", {"lineHeight": "1.3", "fontWeight": "500"}],
+                    "headline-md": ["32px", {"lineHeight": "1.2", "letterSpacing": "-0.02em", "fontWeight": "600"}],
+                    "body-md": ["16px", {"lineHeight": "1.5", "fontWeight": "400"}],
+                    "display-lg": ["48px", {"lineHeight": "1.1", "letterSpacing": "-0.04em", "fontWeight": "700"}],
+                    "label-mono": ["12px", {"lineHeight": "1", "letterSpacing": "0.1em", "fontWeight": "500"}],
+                    "body-lg": ["18px", {"lineHeight": "1.6", "fontWeight": "400"}]
+            }
+          },
+        },
+      }
+    </script>
+</head>
+<body class="bg-surface text-on-surface overflow-hidden h-screen font-body-md select-none">
+<div class="grain-texture"></div>
+<div class="flex h-full w-full relative z-10">
+<!-- SideNavBar -->
+<aside class="hidden md:flex flex-col h-full py-lg px-md gap-lg fixed left-0 w-sidebar-width bg-surface-dim/40 backdrop-blur-xl border-r border-outline-variant/30 z-50">
+<div class="flex items-center gap-base px-2">
+<div class="w-10 h-10 rounded-full bg-primary-fixed-dim/20 flex items-center justify-center border border-primary-fixed/30">
+
+</div>
+<div>
+<h1 class="font-display-lg text-lg text-primary-fixed font-bold tracking-tighter">FRIDAY</h1>
+<p class="font-label-mono text-[10px] uppercase tracking-widest text-on-surface-variant/70">Vigilant System</p>
+</div>
+</div>
+<nav class="flex-1 space-y-2 mt-8">
+<a class="text-primary-fixed font-bold flex items-center gap-base before:w-1 before:h-4 before:bg-primary-fixed before:rounded-full py-2 px-4 hover:bg-surface-variant/50 transition-all duration-200 rounded-lg group" href="#">
+<span class="material-symbols-outlined text-[20px]">dashboard</span>
+<span class="font-label-mono text-label-mono uppercase tracking-widest">Dashboard</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center gap-base py-2 px-4 hover:bg-surface-variant/50 hover:text-primary transition-all duration-200 hover:translate-x-1 rounded-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">mic_external_on</span>
+<span class="font-label-mono text-label-mono uppercase tracking-widest">Voice Lab</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center gap-base py-2 px-4 hover:bg-surface-variant/50 hover:text-primary transition-all duration-200 hover:translate-x-1 rounded-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">assignment</span>
+<span class="font-label-mono text-label-mono uppercase tracking-widest">Tasks</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center gap-base py-2 px-4 hover:bg-surface-variant/50 hover:text-primary transition-all duration-200 hover:translate-x-1 rounded-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">analytics</span>
+<span class="font-label-mono text-label-mono uppercase tracking-widest">System Vitals</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center gap-base py-2 px-4 hover:bg-surface-variant/50 hover:text-primary transition-all duration-200 hover:translate-x-1 rounded-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">settings</span>
+<span class="font-label-mono text-label-mono uppercase tracking-widest">Settings</span>
+</a>
+</nav>
+<div class="mt-auto space-y-2">
+<a class="text-on-surface-variant/70 flex items-center gap-base py-2 px-4 hover:bg-surface-variant/50 hover:text-primary transition-all duration-200 rounded-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">help</span>
+<span class="font-label-mono text-label-mono uppercase tracking-widest">Support</span>
+</a>
+<a class="text-on-surface-variant/70 flex items-center gap-base py-2 px-4 hover:bg-surface-variant/50 hover:text-primary transition-all duration-200 rounded-lg" href="#">
+<span class="material-symbols-outlined text-[20px]">terminal</span>
+<span class="font-label-mono text-label-mono uppercase tracking-widest">Logs</span>
+</a>
+</div>
+</aside>
+<!-- Main Canvas -->
+<main class="flex-1 flex flex-col md:ml-sidebar-width relative h-full">
+<!-- Top Status Bar -->
+<header class="flex justify-center items-center w-full px-lg py-md fixed top-0 left-0 md:left-sidebar-width right-0 z-40">
+<div class="flex items-center gap-xs px-4 py-1.5 bg-surface-container-low/50 backdrop-blur-md rounded-full border border-outline-variant/20">
+<span class="w-2 h-2 rounded-full bg-primary-fixed animate-pulse shadow-[0_0_12px_#7df4ff]"></span>
+<span class="font-label-mono text-[10px] text-primary-fixed-dim uppercase tracking-[0.2em] font-bold">Secure Connection</span>
+</div>
+</header>
+<!-- Immersion Stage: The Orb -->
+<div class="flex-1 flex flex-col items-center justify-center p-lg relative overflow-hidden">
+<!-- Centerpiece: AI Agent Orb -->
+<div class="relative w-[320px] h-[320px] md:w-[480px] md:h-[480px] flex items-center justify-center">
+<!-- Outer Aesthetic Rings -->
+<div class="absolute inset-0 border border-primary-fixed/5 rounded-full animate-[spin_24s_linear_infinite]"></div>
+<div class="absolute inset-10 border border-primary-fixed/10 rounded-full animate-[spin_16s_linear_infinite_reverse]"></div>
+<!-- Waveframes (Audio Feedback) -->
+<div class="waveframe w-full h-full"></div>
+<div class="waveframe w-[90%] h-[90%]" style="animation-delay: 1s;"></div>
+<div class="waveframe w-[80%] h-[80%]" style="animation-delay: 2s;"></div>
+<!-- Luminous Core -->
+<div class="orb-glow-container relative z-10 w-[240px] h-[240px] md:w-[320px] md:h-[320px] rounded-full overflow-hidden bg-[#0c0e12] border border-primary-fixed/20 glass-panel">
+
+<div class="absolute inset-0 bg-gradient-to-t from-[#0c0e12]/60 to-transparent pointer-events-none"></div>
+</div>
+<!-- Ambient Glow Behind Orb -->
+<div class="absolute inset-0 bg-primary-fixed/5 rounded-full blur-[80px] -z-10 animate-pulse"></div>
+</div>
+<!-- Text Interface -->
+<div class="mt-12 text-center max-w-2xl px-md">
+<h2 class="font-display-lg text-headline-md md:text-[56px] text-primary-fixed tracking-tight opacity-0 animate-[fadeIn_1s_ease-out_forwards] drop-shadow-[0_0_15px_rgba(125,244,255,0.3)]">
+                    FRIDAY is ready.
+                </h2>
+<p class="mt-4 font-headline-sm text-on-surface/90 tracking-wide opacity-0 animate-[fadeIn_1s_ease-out_1.2s_forwards]">
+                    How can I assist you today?
+                </p>
+<!-- Micro Status Info -->
+<div class="mt-8 flex flex-wrap justify-center gap-6 font-label-mono text-[11px] uppercase tracking-[0.2em] text-primary-fixed-dim/50 opacity-0 animate-[fadeIn_1s_ease-out_2s_forwards]">
+<div class="flex items-center gap-2">
+<span class="">Latency:</span>
+<span class="text-on-surface">14ms</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="">Neural Engine:</span>
+<span class="text-on-surface">Active</span>
+</div>
+<div class="flex items-center gap-2">
+<span class="">Core Temp:</span>
+<span class="text-on-surface">32°C</span>
+</div>
+</div>
+</div>
+</div>
+<!-- Bottom Control Overlay (Command Bar) -->
+<footer class="w-full max-w-4xl mx-auto px-md pb-lg pt-4 relative z-20 command-bar-glow">
+<div class="glass-panel rounded-full px-6 py-2.5 flex items-center gap-md group focus-within:ring-2 focus-within:ring-primary-fixed/30 transition-all">
+<button class="text-on-surface-variant/60 hover:text-primary-fixed transition-colors active:scale-90 transform">
+<span class="material-symbols-outlined text-[20px]">attach_file</span>
+</button>
+<input class="flex-1 bg-transparent border-none focus:ring-0 text-body-lg text-on-surface placeholder:text-on-surface-variant/30 font-body-lg px-2" placeholder="Type a command or query..." type="text">
+<div class="flex items-center gap-3">
+<button class="text-on-surface-variant/60 hover:text-primary-fixed transition-colors active:scale-90 transform" id="mic-trigger">
+<span class="material-symbols-outlined text-[22px]">mic</span>
+</button>
+<button class="w-10 h-10 bg-primary-fixed rounded-full flex items-center justify-center text-on-primary-fixed hover:brightness-110 transition-all shadow-[0_0_20px_rgba(125,244,255,0.4)] active:scale-95 transform">
+<span class="material-symbols-outlined font-bold text-[22px]">arrow_forward</span>
+</button>
+</div>
+</div>
+<!-- Floating Task Hint -->
+<div class="mt-4 flex justify-center">
+<div class="px-5 py-2 rounded-full border border-outline-variant/10 bg-surface-container-high/30 backdrop-blur-md flex items-center gap-2 opacity-50 hover:opacity-100 transition-opacity cursor-pointer group">
+<span class="material-symbols-outlined text-[14px] text-primary-fixed group-hover:animate-spin">auto_awesome</span>
+<span class="font-label-mono text-[10px] uppercase tracking-widest text-on-surface">Try: "Summarize my active tasks for the week"</span>
+</div>
+</div>
+</footer>
+</main>
+</div>
+<!-- System Vitals Popover (Visual Accent from SCREEN_16) -->
+<div class="fixed top-24 right-8 w-72 glass-panel rounded-2xl p-md z-40 hidden md:block border-primary-fixed/10">
+<div class="flex justify-between items-center mb-5">
+<h3 class="font-label-mono text-label-mono uppercase text-primary-fixed font-bold tracking-widest">System Vitals</h3>
+<span class="w-2 h-2 rounded-full bg-primary-fixed-dim animate-pulse shadow-[0_0_8px_#00dbe9]"></span>
+</div>
+<div class="space-y-5">
+<div class="space-y-2">
+<div class="flex justify-between font-label-mono text-[10px] text-on-surface-variant uppercase tracking-widest">
+<span class="">Memory Usage</span>
+<span class="text-on-surface font-bold">42%</span>
+</div>
+<div class="h-1.5 w-full bg-surface-container-highest/50 rounded-full overflow-hidden">
+<div class="h-full bg-primary-fixed w-[42%] shadow-[0_0_10px_#7df4ff]"></div>
+</div>
+</div>
+<div class="space-y-2">
+<div class="flex justify-between font-label-mono text-[10px] text-on-surface-variant uppercase tracking-widest">
+<span class="">CPU Load</span>
+<span class="text-on-surface font-bold">12%</span>
+</div>
+<div class="h-1.5 w-full bg-surface-container-highest/50 rounded-full overflow-hidden">
+<div class="h-full bg-primary-fixed-dim w-[12%] shadow-[0_0_10px_#00dbe9]"></div>
+</div>
+</div>
+</div>
+<div class="mt-6 pt-4 border-t border-outline-variant/10">
+<button class="w-full py-2.5 bg-primary-fixed/5 hover:bg-primary-fixed/10 text-primary-fixed rounded-lg font-label-mono text-[10px] uppercase tracking-widest transition-all border border-primary-fixed/10">Optimize Resources</button>
+</div>
+</div>
+<script>
+    // Micro-interactions and atmospheric logic
+    const micTrigger = document.getElementById('mic-trigger');
+    const waves = document.querySelectorAll('.waveframe');
+    let isListening = false;
+
+    micTrigger.addEventListener('click', () => {
+        isListening = !isListening;
+        if (isListening) {
+            micTrigger.classList.add('text-primary-fixed');
+            micTrigger.classList.add('animate-pulse');
+            waves.forEach(wave => {
+                wave.style.animationDuration = '1.2s';
+                wave.style.borderColor = 'rgba(125, 244, 255, 0.6)';
+                wave.style.borderWidth = '2px';
+            });
+        } else {
+            micTrigger.classList.remove('text-primary-fixed');
+            micTrigger.classList.remove('animate-pulse');
+            waves.forEach(wave => {
+                wave.style.animationDuration = '4s';
+                wave.style.borderColor = 'rgba(125, 244, 255, 0.15)';
+                wave.style.borderWidth = '1px';
+            });
+        }
+    });
+
+    // Orb interaction
+    const orbContainer = document.querySelector('.orb-glow-container');
+    orbContainer.addEventListener('mousemove', (e) => {
+        const rect = orbContainer.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        const y = e.clientY - rect.top;
+        const centerX = rect.width / 2;
+        const centerY = rect.height / 2;
+        const moveX = (x - centerX) / 15;
+        const moveY = (y - centerY) / 15;
+        orbContainer.style.transform = `translate(${moveX}px, ${moveY}px)`;
+        orbContainer.style.boxShadow = `0 0 80px rgba(0, 219, 233, 0.4)`;
+    });
+
+    orbContainer.addEventListener('mouseleave', () => {
+        orbContainer.style.transform = 'translate(0, 0)';
+        orbContainer.style.boxShadow = 'none';
+    });
+</script>
+
+
+</body></html>

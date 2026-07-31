@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { X, Calendar, CheckSquare, Clock, ShieldAlert } from "lucide-react";
+import { X, Calendar, CheckSquare, Clock, ShieldAlert, Trash2, Ban, RefreshCw } from "lucide-react";
 
 export interface CronJobData {
   id: number;
@@ -35,38 +35,75 @@ export function TaskCronVisibilityPanel({ isOpen, onClose, activeTask }: TaskCro
   const [tasks, setTasks] = useState<TaskData[]>([]);
   const [cronJobs, setCronJobs] = useState<CronJobData[]>([]);
   const [loading, setLoading] = useState(false);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+
+  const fetchData = async () => {
+    setLoading(true);
+    try {
+      const [tasksRes, cronRes] = await Promise.all([
+        fetch("/tasks"),
+        fetch("/cron")
+      ]);
+
+      if (tasksRes.ok) {
+        const data = await tasksRes.json();
+        setTasks(data.tasks || []);
+      }
+
+      if (cronRes.ok) {
+        const cronData = await cronRes.json();
+        setCronJobs(cronData || []);
+      }
+    } catch (err) {
+      console.warn("Failed to fetch task/cron data:", err);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   useEffect(() => {
     if (!isOpen) return;
-
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const [tasksRes, cronRes] = await Promise.all([
-          fetch("/tasks"),
-          fetch("/cron")
-        ]);
-
-        if (tasksRes.ok) {
-          const data = await tasksRes.json();
-          setTasks(data.tasks || []);
-        }
-
-        if (cronRes.ok) {
-          const cronData = await cronRes.json();
-          setCronJobs(cronData || []);
-        }
-      } catch (err) {
-        console.warn("Failed to fetch task/cron data:", err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
     fetchData();
-    const interval = setInterval(fetchData, 10000);
+    const interval = setInterval(fetchData, 8000);
     return () => clearInterval(interval);
   }, [isOpen]);
+
+  const handleCancelTask = async (taskId: number) => {
+    try {
+      const res = await fetch(`/tasks/${taskId}/cancel`, { method: "POST" });
+      if (res.ok) {
+        setActionMessage(`Task #${taskId} cancelled.`);
+        fetchData();
+      }
+    } catch (err) {
+      console.error("Failed to cancel task:", err);
+    }
+  };
+
+  const handleDeleteTask = async (taskId: number) => {
+    try {
+      const res = await fetch(`/tasks/${taskId}`, { method: "DELETE" });
+      if (res.ok) {
+        setActionMessage(`Task #${taskId} deleted.`);
+        fetchData();
+      }
+    } catch (err) {
+      console.error("Failed to delete task:", err);
+    }
+  };
+
+  const handleClearAllLogs = async () => {
+    try {
+      const res = await fetch("/tasks", { method: "DELETE" });
+      if (res.ok) {
+        const data = await res.json();
+        setActionMessage(`Cleared ${data.count} task logs.`);
+        fetchData();
+      }
+    } catch (err) {
+      console.error("Failed to clear tasks:", err);
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -96,16 +133,28 @@ export function TaskCronVisibilityPanel({ isOpen, onClose, activeTask }: TaskCro
 
         {/* Content */}
         <div className="flex-1 overflow-y-auto p-4 space-y-6">
+          {actionMessage && (
+            <div className="p-2.5 bg-emerald-950/40 border border-emerald-500/40 text-emerald-300 text-xs font-mono rounded-xl flex items-center justify-between">
+              <span>{actionMessage}</span>
+              <button onClick={() => setActionMessage(null)} className="text-emerald-400 hover:text-white">
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Active Live Task Banner if present */}
           {activeTask && (
-            <div className="p-4 bg-amber-950/30 border border-amber-500/40 rounded-2xl space-y-2">
+            <div className="p-4 bg-amber-950/30 border border-amber-500/40 rounded-2xl space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-bold text-amber-400 flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 animate-spin" /> Live Task #{activeTask.taskId}
+                  <Clock className="w-3.5 h-3.5 animate-spin" /> Live Ongoing Task #{activeTask.taskId}
                 </span>
-                <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">
-                  {activeTask.elapsedSeconds}s Elapsed
-                </span>
+                <button
+                  onClick={() => handleCancelTask(activeTask.taskId)}
+                  className="px-2.5 py-1 rounded-lg bg-red-950/80 border border-red-500/60 text-red-400 hover:bg-red-900 text-xs font-mono font-semibold transition-all flex items-center gap-1"
+                >
+                  <Ban className="w-3 h-3" /> Cancel Ongoing Task
+                </button>
               </div>
               <p className="text-sm font-semibold text-zinc-200">{activeTask.title}</p>
               <div className="space-y-1 pt-1">
@@ -124,9 +173,20 @@ export function TaskCronVisibilityPanel({ isOpen, onClose, activeTask }: TaskCro
 
           {/* Active Tasks List */}
           <div className="space-y-3">
-            <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-              <CheckSquare className="w-3.5 h-3.5 text-cyan-400" /> Active Tasks ({tasks.length})
-            </h3>
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-mono uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
+                <CheckSquare className="w-3.5 h-3.5 text-cyan-400" /> Tasks Database ({tasks.length})
+              </h3>
+              {tasks.length > 0 && (
+                <button
+                  onClick={handleClearAllLogs}
+                  className="px-2.5 py-1 rounded-lg bg-zinc-900 border border-zinc-800 text-zinc-400 hover:text-red-400 hover:border-red-900 text-xs font-mono transition-all flex items-center gap-1"
+                >
+                  <Trash2 className="w-3 h-3 text-red-400" /> Clear Task Logs
+                </button>
+              )}
+            </div>
+
             {tasks.length === 0 ? (
               <div className="p-4 rounded-xl bg-zinc-900/50 border border-zinc-800 text-xs font-mono text-zinc-500 text-center">
                 No pending or background tasks in SQLite database.
@@ -136,9 +196,32 @@ export function TaskCronVisibilityPanel({ isOpen, onClose, activeTask }: TaskCro
                 <div key={task.id} className="p-3.5 bg-zinc-900/80 border border-zinc-800 rounded-xl space-y-2">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-mono font-bold text-zinc-200">#{task.id} — {task.title}</span>
-                    <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-zinc-800 text-zinc-300 border border-zinc-700">
-                      {task.status}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className={`text-[10px] font-mono px-2 py-0.5 rounded border ${
+                        task.status === "completed" ? "bg-emerald-950/60 text-emerald-400 border-emerald-800" :
+                        task.status === "cancelled" ? "bg-red-950/60 text-red-400 border-red-800" :
+                        "bg-zinc-800 text-zinc-300 border-zinc-700"
+                      }`}>
+                        {task.status}
+                      </span>
+                      {task.status !== "cancelled" && task.status !== "completed" ? (
+                        <button
+                          onClick={() => handleCancelTask(task.id)}
+                          className="p-1 rounded text-red-400 hover:bg-red-950 transition-colors"
+                          title="Cancel Task"
+                        >
+                          <Ban className="w-3.5 h-3.5" />
+                        </button>
+                      ) : (
+                        <button
+                          onClick={() => handleDeleteTask(task.id)}
+                          className="p-1 rounded text-zinc-500 hover:text-red-400 transition-colors"
+                          title="Delete Log"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {task.due_date && (
                     <div className="text-[10px] font-mono text-zinc-500">

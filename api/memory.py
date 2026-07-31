@@ -992,6 +992,42 @@ def complete_task(task_id: int):
     conn.close()
 
 
+def cancel_task(task_id: int):
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now = datetime.now(timezone.utc).isoformat()
+    cursor.execute("""
+        UPDATE tasks 
+        SET status = 'cancelled', updated_at = ? 
+        WHERE id = ?
+    """, (now, task_id))
+    conn.commit()
+    conn.close()
+
+
+def delete_task(task_id: int) -> bool:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM tasks WHERE id = ?;", (task_id,))
+    deleted = cursor.rowcount > 0
+    conn.commit()
+    conn.close()
+    return deleted
+
+
+def clear_all_tasks(completed_only: bool = False) -> int:
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    if completed_only:
+        cursor.execute("DELETE FROM tasks WHERE status IN ('completed', 'cancelled');")
+    else:
+        cursor.execute("DELETE FROM tasks;")
+    count = cursor.rowcount
+    conn.commit()
+    conn.close()
+    return count
+
+
 def get_recent_memories(limit: int = 10) -> list[dict]:
     """Returns recent notes."""
     conn = get_db_connection()

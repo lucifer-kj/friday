@@ -73,9 +73,9 @@ export function SidebarNav({
       {/* Mobile Top App Bar (visible < md) */}
       <div className="md:hidden flex items-center justify-between px-4 py-3 bg-zinc-950 border-b border-zinc-800/80 w-full z-40 shrink-0 select-none">
         <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-          <span className="font-mono text-xs font-bold tracking-widest text-zinc-100 uppercase">
-            FRIDAY // SYS
+          <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
+          <span className="font-sans text-base font-black tracking-wider text-white uppercase">
+            FRIDAY
           </span>
         </div>
         <button
@@ -90,7 +90,7 @@ export function SidebarNav({
       {/* Mobile Fullscreen Slide-over Backdrop */}
       {mobileOpen && (
         <div
-          className="md:hidden fixed inset-0 bg-black/80 backdrop-blur-md z-50 flex flex-col font-mono"
+          className="md:hidden fixed inset-0 bg-black/85 backdrop-blur-md z-50 flex flex-col font-mono"
           onClick={() => setMobileOpen(false)}
         >
           <div
@@ -99,8 +99,8 @@ export function SidebarNav({
           >
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
-                <span className="font-mono text-xs font-bold text-cyan-400 tracking-widest uppercase">
-                  FRIDAY NAVIGATION
+                <span className="font-sans text-lg font-black text-cyan-400 tracking-wider uppercase">
+                  FRIDAY
                 </span>
                 <button
                   onClick={() => setMobileOpen(false)}
@@ -145,11 +145,11 @@ export function SidebarNav({
           isCollapsed ? "w-16" : "w-56"
         }`}
       >
-        {/* Header / Brand & Toggle */}
+        {/* Header / Brand FRIDAY Title & Toggle */}
         <div className="flex items-center justify-between p-4 border-b border-zinc-800/40">
           {!isCollapsed && (
-            <span className="font-mono text-[11px] font-bold tracking-widest text-zinc-400 uppercase truncate">
-              SYS // NAV
+            <span className="font-sans text-lg font-black tracking-wider text-white uppercase truncate">
+              FRIDAY
             </span>
           )}
           <button

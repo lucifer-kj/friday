@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { OrbVisualizer, OrbState, CheckpointInfo } from "../OrbVisualizer";
-import { Mic, ArrowRight, Activity, Cpu, HardDrive } from "lucide-react";
+import { Mic, ArrowRight, Cpu, HardDrive } from "lucide-react";
 
 export interface DashboardViewProps {
   orbState?: OrbState;
@@ -25,14 +25,14 @@ export interface DashboardViewProps {
   isConnected?: boolean;
 }
 
-// Circular Ring Percentage Gauge Component
-function CircularProgressRing({ value, size = 44, strokeWidth = 4, color = "text-cyan-400" }: { value: number; size?: number; strokeWidth?: number; color?: string }) {
+// Compact Circular Ring Percentage Gauge Component
+function MiniProgressRing({ value, size = 36, strokeWidth = 3, color = "text-cyan-400" }: { value: number; size?: number; strokeWidth?: number; color?: string }) {
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const offset = circumference - (value / 100) * circumference;
 
   return (
-    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }}>
+    <div className="relative inline-flex items-center justify-center shrink-0" style={{ width: size, height: size }}>
       <svg className="w-full h-full transform -rotate-90">
         <circle
           cx={size / 2}
@@ -56,7 +56,7 @@ function CircularProgressRing({ value, size = 44, strokeWidth = 4, color = "text
           fill="transparent"
         />
       </svg>
-      <span className="absolute text-[10px] font-mono font-bold text-zinc-200">{value}%</span>
+      <span className="absolute text-[9px] font-mono font-bold text-zinc-200">{value}%</span>
     </div>
   );
 }
@@ -85,7 +85,7 @@ export function DashboardView({
   const [statusText, setStatusText] = useState("IDLE");
   const spacePressed = useRef(false);
 
-  // Status text calculation
+  // Dynamic status text calculation
   useEffect(() => {
     if (orbState === "idle") setStatusText("IDLE");
     else if (orbState === "listening") setStatusText("LISTENING...");
@@ -140,10 +140,6 @@ export function DashboardView({
     setInputValue("");
   };
 
-  const handleSuggestionClick = (promptText: string) => {
-    setInputValue(promptText);
-  };
-
   // Push to talk touch handlers for mobile
   const handleTouchStart = (e: React.SyntheticEvent) => {
     e.stopPropagation();
@@ -153,70 +149,63 @@ export function DashboardView({
   const displaySubtitle = liveTranscript || (messages.length > 0 ? messages[messages.length - 1].text : transcript);
 
   return (
-    <div className="relative h-full w-full bg-[#09090b] text-zinc-100 font-mono flex flex-col justify-between p-3 sm:p-6 overflow-y-auto select-none">
-      {/* Background Subtle Ambient Cyan Aura */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[550px] sm:w-[700px] h-[550px] sm:h-[700px] bg-cyan-950/20 rounded-full blur-[140px] pointer-events-none" />
+    <div className="relative h-full w-full bg-[#09090b] text-zinc-100 font-mono flex flex-col justify-between p-4 sm:p-6 overflow-hidden select-none">
+      {/* PURPLE THICK - Huge Bold Capitalized Watermark Font "FRIDAY" Fading Bottom-to-Top */}
+      <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-0 overflow-hidden">
+        <span className="font-sans font-black tracking-tighter text-[9rem] sm:text-[15rem] md:text-[22rem] lg:text-[26rem] uppercase select-none leading-none bg-gradient-to-t from-cyan-500/25 via-zinc-400/10 to-transparent bg-clip-text text-transparent opacity-20 transform translate-y-4">
+          FRIDAY
+        </span>
+      </div>
 
-      {/* Top Header Row (Responsive Flex Col on Mobile -> Row on Desktop) */}
-      <div className="relative z-10 flex flex-col sm:flex-row items-stretch sm:items-start justify-between gap-3 w-full shrink-0">
+      {/* Background Ambient Radial Cyan Aura */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] sm:w-[800px] h-[600px] sm:h-[800px] bg-cyan-950/20 rounded-full blur-[150px] pointer-events-none z-0" />
+
+      {/* BLUE LINE - Top Header Row (Minimal Badge & Floating Ring Gauges) */}
+      <div className="relative z-10 flex items-center justify-between w-full shrink-0">
         {/* Top Left Badge */}
-        <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900/60 border border-zinc-800/60 backdrop-blur-md shadow-sm self-start">
-          <span className="text-cyan-400 text-[11px] font-mono tracking-widest uppercase flex items-center gap-2">
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-zinc-900/60 border border-zinc-800/60 backdrop-blur-md shadow-sm">
+          <span className="text-cyan-400 text-[10px] sm:text-[11px] font-mono tracking-widest uppercase flex items-center gap-1.5 font-bold">
             <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
             SECURE CONNECTION
           </span>
         </div>
 
-        {/* Top Right Floating Card: SYSTEM VITALS with Circular Ring Gauges */}
-        <div className="w-full sm:w-72 bg-zinc-900/60 border border-zinc-800/80 rounded-2xl p-3 backdrop-blur-md shadow-xl space-y-2 font-mono text-xs">
-          <div className="flex items-center justify-between border-b border-zinc-800/60 pb-1.5">
-            <span className="font-bold tracking-wider uppercase text-zinc-300 flex items-center gap-1.5 text-[11px]">
-              <Activity className="w-3.5 h-3.5 text-cyan-400" />
-              SYSTEM VITALS
-            </span>
-            <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
-          </div>
-
-          {/* Circular Ring Gauges Row */}
-          <div className="grid grid-cols-2 gap-2.5 py-0.5">
-            {/* Memory Ring */}
-            <div className="flex flex-col items-center p-1.5 rounded-xl bg-zinc-950/60 border border-zinc-800/50">
-              <CircularProgressRing value={memoryUsage} color="text-cyan-400" />
-              <span className="text-[9px] text-zinc-400 uppercase mt-1 font-semibold flex items-center gap-1">
+        {/* Top Right Floating Circle Ring Gauges (Minimal side-by-side pill) */}
+        <div className="flex items-center gap-4 px-3.5 py-1.5 rounded-full bg-zinc-900/60 border border-zinc-800/70 backdrop-blur-md shadow-lg font-mono text-[10px]">
+          {/* Memory Circle */}
+          <div className="flex items-center gap-2">
+            <MiniProgressRing value={memoryUsage} color="text-cyan-400" />
+            <div className="flex flex-col text-left">
+              <span className="text-[9px] text-zinc-400 font-bold uppercase flex items-center gap-1">
                 <HardDrive className="w-2.5 h-2.5 text-cyan-400" /> RAM
               </span>
             </div>
+          </div>
 
-            {/* CPU Ring */}
-            <div className="flex flex-col items-center p-1.5 rounded-xl bg-zinc-950/60 border border-zinc-800/50">
-              <CircularProgressRing value={cpuLoad} color="text-emerald-400" />
-              <span className="text-[9px] text-zinc-400 uppercase mt-1 font-semibold flex items-center gap-1">
+          <span className="w-[1px] h-5 bg-zinc-800" />
+
+          {/* CPU Circle */}
+          <div className="flex items-center gap-2">
+            <MiniProgressRing value={cpuLoad} color="text-emerald-400" />
+            <div className="flex flex-col text-left">
+              <span className="text-[9px] text-zinc-400 font-bold uppercase flex items-center gap-1">
                 <Cpu className="w-2.5 h-2.5 text-emerald-400" /> CPU
               </span>
             </div>
           </div>
-
-          {/* OPTIMIZE RESOURCES Button */}
-          <button
-            type="button"
-            onClick={onOptimizeResources}
-            className="w-full py-1.5 rounded-xl bg-zinc-800/80 hover:bg-zinc-700/80 text-zinc-200 text-[10px] font-semibold tracking-wider uppercase transition-all border border-zinc-700/50 active:scale-[0.98] min-h-[36px] flex items-center justify-center"
-          >
-            OPTIMIZE RESOURCES
-          </button>
         </div>
       </div>
 
-      {/* Main Center Canvas Section */}
-      <div className="relative z-10 flex flex-col items-center justify-center my-auto py-2 text-center max-w-3xl mx-auto w-full">
-        {/* Centered Orb Container */}
+      {/* BLUE LINE - Main Center Section (Bigger Orb + Headline + Subtitles) */}
+      <div className="relative z-10 flex flex-col items-center justify-center my-auto py-1 text-center max-w-4xl mx-auto w-full">
+        {/* Bigger Centered Orb Container */}
         <div 
-          className="relative flex items-center justify-center mb-3 cursor-pointer touch-none active:scale-95 transition-transform"
+          className="relative flex items-center justify-center mb-2 cursor-pointer touch-none active:scale-95 transition-transform"
           onClick={triggerOrbAction}
           onTouchStart={handleTouchStart}
           title="Click or Hold Spacebar to Speak"
         >
-          <div className="absolute w-60 sm:w-80 h-60 sm:h-80 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
+          <div className="absolute w-72 sm:w-[380px] md:w-[440px] h-72 sm:h-[380px] md:h-[440px] rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
           <OrbVisualizer
             state={orbState}
             audioLevel={audioLevel}
@@ -225,39 +214,36 @@ export function DashboardView({
           />
         </div>
 
-        {/* Dynamic Status Text */}
-        <div className="mb-2 h-6 flex items-center justify-center">
+        {/* Dynamic Status Indicator */}
+        <div className="mb-1 h-5 flex items-center justify-center">
           <span 
             key={statusText}
-            className="text-xs font-mono tracking-widest text-cyan-400 uppercase font-bold animate-in fade-in duration-300"
+            className="text-[11px] font-mono tracking-widest text-cyan-400 uppercase font-bold animate-in fade-in duration-300"
           >
             {statusText}
           </span>
         </div>
 
-        {/* Subtitles & Spoken Text directly beneath Orb */}
-        <div className="min-h-[44px] max-h-[85px] overflow-y-auto flex items-center justify-center w-full px-3 mb-2">
+        {/* Headline */}
+        <h1 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight text-white mb-1 font-sans">
+          FRIDAY is ready.
+        </h1>
+
+        {/* Spoken Text & Subtitles directly underneath FRIDAY is ready. */}
+        <div className="min-h-[36px] max-h-[70px] overflow-y-auto flex items-center justify-center w-full px-4 mb-2">
           {orbState === "listening" ? (
-            <p className="text-sm sm:text-base font-sans font-medium text-cyan-300 leading-relaxed max-w-xl text-balance animate-in fade-in duration-300">
+            <p className="text-xs sm:text-sm font-sans font-medium text-cyan-300 leading-snug max-w-xl text-balance animate-in fade-in duration-300">
               {liveTranscript || "Listening... Speak now"}
             </p>
           ) : displaySubtitle ? (
-            <p className="text-sm sm:text-base font-sans font-medium text-zinc-200 leading-relaxed max-w-xl text-balance animate-in fade-in duration-300">
+            <p className="text-xs sm:text-sm font-sans font-medium text-zinc-200 leading-snug max-w-xl text-balance animate-in fade-in duration-300">
               {displaySubtitle}
             </p>
           ) : null}
         </div>
 
-        {/* Headline */}
-        <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-white mb-1 font-sans">
-          FRIDAY is ready.
-        </h1>
-        <p className="text-xs sm:text-base text-zinc-400 font-light mb-3">
-          How can I assist you today?
-        </p>
-
         {/* Telemetry Row */}
-        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-5 text-[10px] sm:text-[11px] font-mono tracking-widest text-zinc-400 uppercase bg-zinc-900/40 border border-zinc-800/50 px-3.5 py-1.5 rounded-full backdrop-blur-sm">
+        <div className="flex flex-wrap items-center justify-center gap-3 text-[10px] font-mono tracking-widest text-zinc-400 uppercase bg-zinc-900/40 border border-zinc-800/50 px-4 py-1 rounded-full backdrop-blur-sm">
           <span>LATENCY: {latencyMs}MS</span>
           <span className="text-zinc-600">|</span>
           <span>NEURAL REASON: {neuralReasonState}</span>
@@ -266,11 +252,10 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Bottom Command Bar - ALWAYS Visible Sticky at Bottom */}
-      <div className="relative z-40 max-w-xl w-full mx-auto space-y-2 mt-auto pt-2 shrink-0">
-        {/* Minimal Rounded Capsule Text Input Field */}
+      {/* ORANGE LINE - Sleek Capsule Command Bar (Sleeker Mic & Send Buttons) */}
+      <div className="relative z-40 max-w-xl w-full mx-auto shrink-0 pb-1">
         <form onSubmit={handleSend} className="relative flex items-center w-full">
-          <div className="w-full bg-[#0d121f]/95 border border-zinc-800/90 rounded-full pl-4 pr-24 py-3 flex items-center shadow-2xl backdrop-blur-md min-h-[48px]">
+          <div className="w-full bg-[#0d121f]/95 border border-zinc-800/90 rounded-full pl-4 pr-20 py-2.5 flex items-center shadow-2xl backdrop-blur-md">
             <input
               type="text"
               value={inputValue}
@@ -280,43 +265,32 @@ export function DashboardView({
             />
           </div>
 
-          <div className="absolute right-2 flex items-center gap-1.5">
-            {/* Push to Talk Mic Button */}
+          <div className="absolute right-1.5 flex items-center gap-1.5">
+            {/* Sleeker Mic Button */}
             <button
               type="button"
               onClick={triggerOrbAction}
               onTouchStart={handleTouchStart}
-              className={`p-2.5 rounded-full text-xs font-mono font-bold transition-all min-w-[40px] min-h-[40px] flex items-center justify-center ${
+              className={`w-8 h-8 rounded-full text-xs font-mono font-bold transition-all flex items-center justify-center ${
                 orbState === "listening"
                   ? "bg-red-500/20 text-red-400 border border-red-500/50 animate-pulse"
                   : "bg-zinc-800/90 text-cyan-300 hover:bg-zinc-700 border border-zinc-700/50"
               }`}
-              title="Click or Hold to Speak"
+              title="Click or Hold Spacebar to Speak"
             >
-              <Mic className="w-4 h-4" />
+              <Mic className="w-3.5 h-3.5" />
             </button>
 
-            {/* Circular Send Arrow Button */}
+            {/* Sleeker Send Arrow Button */}
             <button
               type="submit"
               disabled={!inputValue.trim()}
-              className="w-10 h-10 rounded-full bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-bold text-sm flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-cyan-400 min-w-[40px] min-h-[40px]"
+              className="w-8 h-8 rounded-full bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-bold text-sm flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-cyan-400"
             >
-              <ArrowRight className="w-4 h-4" />
+              <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
         </form>
-
-        {/* Prompt Suggestion Pill */}
-        <div className="flex justify-center">
-          <button
-            type="button"
-            onClick={() => handleSuggestionClick("SUMMARIZE MY ACTIVE TASKS FOR THE WEEK")}
-            className="text-[9px] sm:text-[10px] font-mono tracking-wider text-zinc-400 hover:text-cyan-300 bg-zinc-900/60 hover:bg-zinc-800/60 border border-zinc-800/80 px-3 py-1 rounded-full transition-all duration-200 active:scale-[0.98] truncate max-w-full"
-          >
-            TRY: &quot;SUMMARIZE MY ACTIVE TASKS FOR THE WEEK&quot;
-          </button>
-        </div>
       </div>
     </div>
   );

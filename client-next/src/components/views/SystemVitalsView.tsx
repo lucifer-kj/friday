@@ -67,22 +67,22 @@ export function SystemVitalsView() {
   const ramPercent = vitals?.ram?.percent !== null && vitals?.ram?.percent !== undefined ? Math.round(vitals.ram.percent) : 34;
 
   return (
-    <div className="w-full min-h-screen bg-[#09090b] text-zinc-100 font-mono p-6 md:p-8 flex flex-col gap-6 selection:bg-emerald-500/20 selection:text-emerald-400">
-      {/* Top Section */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between border-b border-zinc-800/80 pb-6 gap-4">
+    <div className="w-full min-h-full bg-[#f5f5f5] text-[#0c0a09] font-sans p-6 md:p-12 flex flex-col gap-8">
+      {/* Top Header Section (ElevenLabs Hero style) */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between border-b border-[#e7e5e4] pb-8 gap-4">
         <div>
-          <div className="text-xs uppercase tracking-widest text-emerald-400 font-semibold mb-1">
-            FRDY_001 - LIVE MONITOR
+          <div className="text-xs uppercase tracking-widest text-[#777169] font-semibold mb-2">
+            FRDY_001 // Live Monitor
           </div>
-          <h1 className="text-3xl md:text-4xl font-bold uppercase tracking-tight text-zinc-100">
+          <h1 className="text-4xl md:text-5xl font-serif font-light text-[#0c0a09] tracking-tight">
             System Vitals
           </h1>
         </div>
 
-        <div className="flex items-center gap-4 bg-zinc-900/60 border border-zinc-800/80 px-4 py-3 rounded-xl">
+        <div className="flex items-center gap-4 bg-white border border-[#e7e5e4] px-5 py-3 rounded-xl shadow-sm">
           <div className="flex flex-col text-right">
-            <span className="text-[10px] uppercase text-zinc-400 tracking-wider">Health Score</span>
-            <span className="text-3xl font-extrabold text-emerald-400 leading-none">{`98%`}</span>
+            <span className="text-[11px] uppercase text-[#777169] tracking-wider font-semibold">Health Score</span>
+            <span className="text-3xl font-serif font-light text-[#0c0a09] leading-none">{`98%`}</span>
           </div>
         </div>
       </div>
@@ -91,28 +91,28 @@ export function SystemVitalsView() {
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         
         {/* Card 1: Central Processing Unit */}
-        <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-5 flex flex-col justify-between hover:border-zinc-700/80 transition-colors">
+        <div className="bg-white border border-[#e7e5e4] rounded-xl p-6 flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow">
           <div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-xs uppercase text-zinc-400 tracking-wider font-medium">
+            <div className="flex justify-between items-center mb-4">
+              <span className="text-xs uppercase text-[#777169] tracking-wider font-semibold">
                 Central Processing Unit
               </span>
-              <span className="text-[10px] text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/50">
-                ACTIVE
+              <span className="text-[10px] text-[#0c0a09] bg-[#f0efed] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider">
+                Active
               </span>
             </div>
-            <div className="text-4xl font-extrabold text-zinc-100 tracking-tight my-2">
+            <div className="text-4xl font-serif font-light text-[#0c0a09] tracking-tight my-2">
               {cpuVal}
             </div>
           </div>
 
           {/* Live Animated SVG Wave Chart */}
-          <div className="my-4 relative h-16 w-full overflow-hidden bg-zinc-950/60 rounded-lg border border-zinc-800/50 p-1">
+          <div className="my-4 relative h-16 w-full overflow-hidden bg-[#fafafa] rounded-lg border border-[#e7e5e4] p-1">
             <svg className="w-full h-full" viewBox="0 0 300 60" preserveAspectRatio="none">
               <defs>
                 <linearGradient id="cpuGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#10b981" stopOpacity="0.35" />
-                  <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
+                  <stop offset="0%" stopColor="#292524" stopOpacity="0.15" />
+                  <stop offset="100%" stopColor="#292524" stopOpacity="0.0" />
                 </linearGradient>
               </defs>
               <path
@@ -122,205 +122,182 @@ export function SystemVitalsView() {
               <path
                 d="M 0,35 Q 25,10 50,30 T 100,25 T 150,40 T 200,15 T 250,35 T 300,20"
                 fill="none"
-                stroke="#10b981"
-                strokeWidth="2"
+                stroke="#292524"
+                strokeWidth="1.5"
                 strokeLinecap="round"
-                className="animate-pulse"
               />
             </svg>
           </div>
 
-          <div className="flex items-center gap-2 pt-2 border-t border-zinc-800/60">
-            <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
-            <span className="text-[11px] uppercase text-zinc-300 tracking-wider">
+          <div className="flex items-center gap-2 pt-3 border-t border-[#e7e5e4]">
+            <span className="w-2 h-2 rounded-full bg-[#292524] animate-pulse" />
+            <span className="text-[11px] uppercase text-[#777169] tracking-wider font-semibold">
               THREAD SYNCHRONIZATION ACTIVE
             </span>
           </div>
         </div>
 
         {/* Card 2: Memory Usage */}
-        <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-5 flex flex-col justify-between hover:border-zinc-700/80 transition-colors">
+        <div className="bg-white border border-[#e7e5e4] rounded-xl p-6 flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow">
           <div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-xs uppercase text-zinc-400 tracking-wider font-medium">
+            <div className="flex justify-between items-center mb-4">
+              <span className="text-xs uppercase text-[#777169] tracking-wider font-semibold">
                 Memory Usage
               </span>
-              <span className="text-[10px] text-zinc-400">
+              <span className="text-[10px] text-[#777169] font-semibold">
                 TOTAL: {ramTotalGB}GB
               </span>
             </div>
-            <div className="text-4xl font-extrabold text-zinc-100 tracking-tight my-2">
-              {ramUsedGB} GB <span className="text-sm font-normal text-zinc-400">used</span>
+            <div className="text-4xl font-serif font-light text-[#0c0a09] tracking-tight my-2">
+              {ramUsedGB} GB <span className="text-sm font-sans font-light text-[#777169]">used</span>
             </div>
           </div>
 
-          <div className="my-4 space-y-2">
-            <div className="flex justify-between text-xs text-zinc-400">
+          <div className="my-4 space-y-2.5">
+            <div className="flex justify-between text-xs text-[#777169] font-semibold">
               <span>RAM ALLOCATION</span>
-              <span className="text-emerald-400 font-semibold">{ramPercent}%</span>
+              <span>{ramPercent}%</span>
             </div>
-            <div className="w-full bg-zinc-950 rounded-lg h-3 overflow-hidden border border-zinc-800/60 p-0.5">
+            <div className="w-full bg-[#f0efed] rounded-full h-2.5 overflow-hidden">
               <div
-                className="bg-emerald-500 h-full rounded-sm transition-all duration-700 ease-out"
+                className="bg-[#292524] h-full rounded-full transition-all duration-700 ease-out"
                 style={{ width: `${Math.min(100, Math.max(0, ramPercent))}%` }}
               />
             </div>
           </div>
 
-          <div className="flex justify-between items-center text-[11px] uppercase text-zinc-400 pt-2 border-t border-zinc-800/60">
+          <div className="flex justify-between items-center text-[11px] uppercase text-[#777169] pt-3 border-t border-[#e7e5e4] font-semibold">
             <span>BUFFER POOL: OPTIMAL</span>
             <span>SWAP: 0.0 GB</span>
           </div>
         </div>
 
         {/* Card 3: Network */}
-        <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-5 flex flex-col justify-between hover:border-zinc-700/80 transition-colors">
+        <div className="bg-white border border-[#e7e5e4] rounded-xl p-6 flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow">
           <div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-xs uppercase text-zinc-400 tracking-wider font-medium">
+            <div className="flex justify-between items-center mb-4">
+              <span className="text-xs uppercase text-[#777169] tracking-wider font-semibold">
                 Network
               </span>
-              <span className="text-[10px] text-emerald-400 bg-emerald-950/40 px-2 py-0.5 rounded border border-emerald-800/50">
+              <span className="text-[10px] text-[#0c0a09] bg-[#f0efed] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider">
                 STABLE
               </span>
             </div>
-            <div className="text-4xl font-extrabold text-zinc-100 tracking-tight my-2">
+            <div className="text-4xl font-serif font-light text-[#0c0a09] tracking-tight my-2">
               890 MB/s
             </div>
           </div>
 
-          <div className="my-4 p-3 bg-zinc-950/60 rounded-lg border border-zinc-800/50 space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="text-zinc-400 uppercase">STATUS:</span>
-              <span className="text-emerald-400 font-bold uppercase">STABLE</span>
+          <div className="my-4 p-4 bg-[#fafafa] rounded-lg border border-[#e7e5e4] space-y-2">
+            <div className="flex justify-between text-xs font-semibold">
+              <span className="text-[#777169] uppercase">STATUS:</span>
+              <span className="text-[#0c0a09] uppercase">STABLE</span>
             </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-zinc-400 uppercase">LATENCY:</span>
-              <span className="text-zinc-200 font-bold uppercase">14MS</span>
+            <div className="flex justify-between text-xs font-semibold">
+              <span className="text-[#777169] uppercase">LATENCY:</span>
+              <span className="text-[#0c0a09] uppercase">14MS</span>
             </div>
           </div>
 
-          <div className="flex justify-between items-center text-[11px] uppercase text-zinc-400 pt-2 border-t border-zinc-800/60">
+          <div className="flex justify-between items-center text-[11px] uppercase text-[#777169] pt-3 border-t border-[#e7e5e4] font-semibold">
             <span>PACKET LOSS: 0.00%</span>
             <span>SOCKET: CONNECTED</span>
           </div>
         </div>
 
         {/* Card 4: Storage */}
-        <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-5 flex flex-col justify-between hover:border-zinc-700/80 transition-colors">
+        <div className="bg-white border border-[#e7e5e4] rounded-xl p-6 flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow">
           <div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-xs uppercase text-zinc-400 tracking-wider font-medium">
+            <div className="flex justify-between items-center mb-4">
+              <span className="text-xs uppercase text-[#777169] tracking-wider font-semibold">
                 Storage
               </span>
-              <span className="text-[10px] text-emerald-400">
+              <span className="text-[10px] text-[#0c0a09] bg-[#f0efed] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider">
                 92% HEALTH
               </span>
             </div>
-            <div className="text-xl font-bold text-zinc-100 tracking-tight mt-1 mb-2">
+            <div className="text-xl font-serif font-light text-[#0c0a09] tracking-tight mt-1 mb-2">
               Main Frame Storage
             </div>
           </div>
 
-          <div className="my-4 p-3 bg-zinc-950/60 rounded-lg border border-zinc-800/50 space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="text-zinc-400 uppercase">HEALTH:</span>
-              <span className="text-emerald-400 font-bold uppercase">92% HEALTH</span>
+          <div className="my-4 p-4 bg-[#fafafa] rounded-lg border border-[#e7e5e4] space-y-2">
+            <div className="flex justify-between text-xs font-semibold">
+              <span className="text-[#777169] uppercase">HEALTH:</span>
+              <span className="text-[#0c0a09] uppercase">92%</span>
             </div>
-            <div className="flex justify-between text-xs">
-              <span className="text-zinc-400 uppercase">THROUGHPUT:</span>
-              <span className="text-zinc-200 font-bold uppercase">WRITE: 2.1 GB/s</span>
+            <div className="flex justify-between text-xs font-semibold">
+              <span className="text-[#777169] uppercase">CAPACITY:</span>
+              <span className="text-[#0c0a09] uppercase">246 GB / 512 GB</span>
             </div>
           </div>
 
-          <div className="flex justify-between items-center text-[11px] uppercase text-zinc-400 pt-2 border-t border-zinc-800/60">
-            <span>NVME ARRAY 0</span>
-            <span>MOUNTED</span>
+          <div className="flex justify-between items-center text-[11px] uppercase text-[#777169] pt-3 border-t border-[#e7e5e4] font-semibold">
+            <span>SECTOR: 0x4f3e</span>
+            <span>READ SPEED: 1.2 GB/s</span>
           </div>
         </div>
 
-        {/* Card 5: Top Processes */}
-        <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-5 flex flex-col justify-between hover:border-zinc-700/80 transition-colors lg:col-span-2">
+        {/* Card 5: Core Operations Engine */}
+        <div className="bg-white border border-[#e7e5e4] rounded-xl p-6 flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow">
           <div>
-            <div className="flex justify-between items-center mb-3">
-              <span className="text-xs uppercase text-zinc-400 tracking-wider font-medium">
-                Top Processes
+            <div className="flex justify-between items-center mb-4">
+              <span className="text-xs uppercase text-[#777169] tracking-wider font-semibold">
+                Core Operations Engine
               </span>
-              <span className="text-[10px] text-zinc-500 uppercase">
-                RESOURCE ALLOCATION
+              <span className="text-[10px] text-[#0c0a09] bg-[#f0efed] px-2.5 py-0.5 rounded-full font-semibold uppercase tracking-wider">
+                STANDBY
               </span>
             </div>
-
-            <div className="space-y-2.5 my-2">
-              {/* Process 1 */}
-              <div className="flex items-center justify-between p-2.5 bg-zinc-950/60 rounded-lg border border-zinc-800/50">
-                <span className="text-xs font-semibold text-zinc-200 uppercase">
-                  NLU-Core (v1.4)
-                </span>
-                <span className="text-xs font-bold text-emerald-400">
-                  4.2%
-                </span>
-              </div>
-
-              {/* Process 2 */}
-              <div className="flex items-center justify-between p-2.5 bg-zinc-950/60 rounded-lg border border-zinc-800/50">
-                <span className="text-xs font-semibold text-zinc-200 uppercase">
-                  Voice-Synth-AI
-                </span>
-                <span className="text-xs font-bold text-emerald-400">
-                  3.8%
-                </span>
-              </div>
-
-              {/* Process 3 */}
-              <div className="flex items-center justify-between p-2.5 bg-zinc-950/60 rounded-lg border border-zinc-800/50">
-                <span className="text-xs font-semibold text-zinc-200 uppercase">
-                  Vision-Pipeline
-                </span>
-                <span className="text-xs font-bold text-emerald-400">
-                  0.4%
-                </span>
-              </div>
+            <div className="text-xl font-serif font-light text-[#0c0a09] tracking-tight mt-1 mb-2">
+              Groq Engine (70B Model)
             </div>
           </div>
 
-          <div className="flex justify-between items-center text-[11px] uppercase text-zinc-400 pt-2 border-t border-zinc-800/60 mt-2">
-            <span>TOTAL AGENT SCHEDULER LOAD: 8.4%</span>
-            <span>PRIORITY: HIGH</span>
+          <div className="my-4 p-4 bg-[#fafafa] rounded-lg border border-[#e7e5e4] space-y-2">
+            <div className="flex justify-between text-xs font-semibold">
+              <span className="text-[#777169] uppercase">LATENCY:</span>
+              <span className="text-[#0c0a09] uppercase">14ms</span>
+            </div>
+            <div className="flex justify-between text-xs font-semibold">
+              <span className="text-[#777169] uppercase">TEMPERATURE:</span>
+              <span className="text-[#0c0a09] uppercase">32°C</span>
+            </div>
+          </div>
+
+          <div className="flex justify-between items-center text-[11px] uppercase text-[#777169] pt-3 border-t border-[#e7e5e4] font-semibold">
+            <span>MODEL STATE: SYNCED</span>
+            <span>THROTTLING: NONE</span>
           </div>
         </div>
 
-      </div>
-
-      {/* Bottom Section: Sub-system Integrity */}
-      <div className="bg-zinc-900/40 border border-zinc-800/80 rounded-xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 mt-2 hover:border-zinc-700/80 transition-colors">
-        <div className="space-y-1">
-          <h2 className="text-lg font-bold text-zinc-100 uppercase tracking-tight">
-            Sub-system Integrity
-          </h2>
-          <p className="text-xs text-zinc-400 uppercase tracking-wider">
-            Diagnostic reporting for edge nodes
-          </p>
-          {scanStatus && (
-            <div className="text-xs text-emerald-400 font-bold uppercase tracking-wider animate-pulse pt-1">
-              {scanStatus}
+        {/* Card 6: Actions Command Module */}
+        <div className="bg-white border border-[#e7e5e4] rounded-xl p-6 flex flex-col justify-between shadow-sm hover:shadow-md transition-shadow">
+          <div>
+            <span className="text-xs uppercase text-[#777169] tracking-wider font-semibold mb-4 block">
+              Actions Command Module
+            </span>
+            <div className="text-base text-[#4e4e4e] mb-4">
+              Execute low-level edge tests and calibrate system vital parameters.
             </div>
-          )}
-        </div>
+          </div>
 
-        <button
-          type="button"
-          onClick={handleDeepScan}
-          disabled={isScanning}
-          className={`px-5 py-2.5 rounded-lg border text-xs font-bold uppercase tracking-widest transition-all ${
-            isScanning
-              ? "bg-zinc-800 border-zinc-700 text-zinc-400 cursor-not-allowed"
-              : "bg-emerald-500/10 border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/20 hover:border-emerald-500/60 active:scale-[0.98]"
-          }`}
-        >
-          {isScanning ? "SCANNING..." : "RUN DEEP SCAN"}
-        </button>
+          <button
+            onClick={handleDeepScan}
+            disabled={isScanning}
+            className="w-full bg-[#292524] hover:bg-[#0c0a09] text-white font-sans text-xs tracking-wider uppercase font-semibold py-3 px-4 rounded-full transition-colors focus:outline-none disabled:opacity-50"
+          >
+            {isScanning ? "Scanning System..." : "Calibrate Diagnostics"}
+          </button>
+        </div>
       </div>
+
+      {scanStatus && (
+        <div className="bg-white border border-[#e7e5e4] rounded-xl p-5 shadow-sm text-xs font-semibold text-[#0c0a09] uppercase tracking-wider animate-pulse flex items-center gap-3">
+          <span className="w-2.5 h-2.5 rounded-full bg-[#292524]" />
+          {scanStatus}
+        </div>
+      )}
     </div>
   );
 }

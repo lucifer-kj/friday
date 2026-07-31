@@ -108,439 +108,344 @@ export function LogsView({
   logsEndpoint = "/logs",
   className = "",
 }: LogsViewProps) {
-  const [logs, setLogs] = useState<LogEntry[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterSender, setFilterSender] = useState<string>("ALL");
-  const [filterLevel, setFilterLevel] = useState<string>("ALL");
-  const [autoRefresh, setAutoRefresh] = useState(true);
+  const [logs, setLogs] = useState<LogEntry[]>(SAMPLE_LOG_FEED);
   const [selectedLog, setSelectedLog] = useState<LogEntry | null>(null);
-  const [showConfirmClear, setShowConfirmClear] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [levelFilter, setLevelFilter] = useState<string>("ALL");
+  const [senderFilter, setSenderFilter] = useState<string>("ALL");
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const [isClearing, setIsClearing] = useState(false);
+  const [showConfirmClear, setShowConfirmClear] = useState(false);
 
-  const logListEndRef = useRef<HTMLDivElement>(null);
-
-  // Initialize and merge incoming messages into log list
+  // Sync WebSocket messages as SYSTEM logs
   useEffect(() => {
-    // If external messages provided, convert them to log entries
-    const initialLogs: LogEntry[] = [...SAMPLE_LOG_FEED];
-
     if (messages && messages.length > 0) {
-      messages.forEach((msg) => {
-        const senderUpper = (msg.sender || "user").toUpperCase() as LogEntry["sender"];
-        const existing = initialLogs.find((l) => l.id === msg.id);
-        if (!existing) {
-          initialLogs.push({
-            id: msg.id,
-            timestamp: msg.timestamp || new Date().toLocaleTimeString(),
-            sender: senderUpper === "FRIDAY" ? "FRIDAY" : "USER",
-            level: "INFO",
-            text: msg.text,
-          });
-        }
+      const msgLogs: LogEntry[] = messages.map((m, idx) => ({
+        id: `msg-${m.id || idx}`,
+        timestamp: m.timestamp || new Date().toLocaleTimeString(),
+        sender: m.sender === "user" ? "USER" : "FRIDAY",
+        level: "INFO",
+        text: m.text,
+      }));
+      // Merge with sample logs
+      setLogs((prev) => {
+        const unique = [...SAMPLE_LOG_FEED];
+        msgLogs.forEach((ml) => {
+          if (!unique.some((u) => u.id === ml.id)) {
+            unique.push(ml);
+          }
+        });
+        return unique.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
       });
     }
-
-    setLogs(initialLogs);
   }, [messages]);
 
-  // Fetch GET /logs if endpoint available and autoRefresh is enabled
+  // Periodic Refresh simulation (matches API logs endpoints if running)
   useEffect(() => {
     if (!autoRefresh) return;
-
     const fetchLogs = async () => {
       try {
-        const res = await fetch(logsEndpoint, { method: "GET" }).catch(() => null);
-        if (res && res.ok) {
+        const res = await fetch(logsEndpoint);
+        if (res.ok) {
           const data = await res.json();
-          if (Array.isArray(data.logs)) {
-            setLogs(data.logs);
+          if (Array.isArray(data)) {
+            setLogs((prev) => {
+              const unique = [...prev];
+              data.forEach((entry) => {
+                if (!unique.some((u) => u.id === entry.id)) {
+                  unique.push(entry);
+                }
+              });
+              return unique.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+            });
           }
         }
-      } catch {}
+      } catch {
+        // Fallback silently if logs REST api offline
+      }
     };
 
     fetchLogs();
     const interval = setInterval(fetchLogs, 4000);
     return () => clearInterval(interval);
-  }, [logsEndpoint, autoRefresh]);
-
-  // Filtered Logs Calculation
-  const filteredLogs = useMemo(() => {
-    return logs.filter((log) => {
-      if (filterSender !== "ALL" && log.sender !== filterSender) return false;
-      if (filterLevel !== "ALL" && log.level !== filterLevel) return false;
-
-      if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
-        const textMatch = log.text.toLowerCase().includes(q);
-        const senderMatch = log.sender.toLowerCase().includes(q);
-        const actionMatch = log.stepDetails?.action?.toLowerCase().includes(q);
-        const stepIdMatch = log.stepDetails?.stepId?.toString().includes(q);
-        return textMatch || senderMatch || actionMatch || stepIdMatch;
-      }
-
-      return true;
-    });
-  }, [logs, searchQuery, filterSender, filterLevel]);
+  }, [autoRefresh, logsEndpoint]);
 
   const handleClearLogs = async () => {
     setIsClearing(true);
     try {
       await fetch(logsEndpoint, { method: "DELETE" }).catch(() => null);
-    } catch {}
-
-    setLogs([]);
-    setSelectedLog(null);
-    setIsClearing(false);
-    setShowConfirmClear(false);
+      setLogs(SAMPLE_LOG_FEED);
+      setSelectedLog(null);
+      setShowConfirmClear(false);
+    } finally {
+      setIsClearing(false);
+    }
   };
 
-  const handleExportLogs = () => {
-    const dataStr = JSON.stringify(logs, null, 2);
-    const blob = new Blob([dataStr], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `friday_logs_${Date.now()}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
-  };
+  const filteredLogs = useMemo(() => {
+    return logs.filter((log) => {
+      const matchesSearch =
+        log.text.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        log.sender.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        log.level.toLowerCase().includes(searchQuery.toLowerCase());
+      
+      const matchesLevel = levelFilter === "ALL" || log.level === levelFilter;
+      const matchesSender = senderFilter === "ALL" || log.sender === senderFilter;
 
-  if (isOpen === false) return null;
+      return matchesSearch && matchesLevel && matchesSender;
+    });
+  }, [logs, searchQuery, levelFilter, senderFilter]);
+
+  if (!isOpen) return null;
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 font-mono text-xs text-zinc-200 select-none ${className}`}
-    >
-      <div className="w-full max-w-6xl h-[92vh] flex flex-col bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden relative">
-        {/* Header Bar */}
-        <div className="flex items-center justify-between px-4 py-3 bg-zinc-900/90 border-b border-zinc-800">
-          <div className="flex items-center gap-3">
-            <span className="text-zinc-500 font-bold">&gt;&gt;</span>
-            <span className="font-bold tracking-widest text-zinc-100 uppercase">
-              CHAT & EXECUTION LOG HISTORY // GET /logs
-            </span>
-            <span className="text-zinc-500 font-mono">[{filteredLogs.length} ENTRIES]</span>
+    <div className={`w-full min-h-full bg-[#f5f5f5] text-[#0c0a09] font-sans p-6 md:p-12 flex flex-col gap-8 ${className}`}>
+      {/* Header Section */}
+      <div className="border-b border-[#e7e5e4] pb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="text-xs uppercase tracking-widest text-[#777169] font-semibold mb-2">
+              System Operations // Execution Logs
+            </div>
+            <h1 className="text-4xl font-serif font-light text-[#0c0a09] tracking-tight">
+              Operational Logs
+            </h1>
           </div>
-
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
             <button
-              type="button"
-              onClick={() => setAutoRefresh((prev) => !prev)}
-              className={`px-3 py-1 border transition-colors uppercase font-mono ${
+              onClick={() => setAutoRefresh(!autoRefresh)}
+              className={`text-xs px-4 py-2 border rounded-full font-semibold uppercase tracking-wider transition-all ${
                 autoRefresh
-                  ? "bg-zinc-100 text-zinc-950 font-bold border-zinc-100"
-                  : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:border-zinc-700"
+                  ? "bg-[#292524] text-white border-transparent"
+                  : "bg-white text-[#0c0a09] border-[#e7e5e4] hover:bg-[#f0efed]"
               }`}
             >
-              {autoRefresh ? "[AUTO-REFRESH: ON]" : "[AUTO-REFRESH: OFF]"}
+              {autoRefresh ? "Auto Refresh" : "Paused"}
             </button>
-
             <button
-              type="button"
-              onClick={handleExportLogs}
-              className="px-3 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 transition-colors uppercase font-mono"
-            >
-              [EXPORT LOGS]
-            </button>
-
-            <button
-              type="button"
               onClick={() => setShowConfirmClear(true)}
-              className="px-3 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 transition-colors uppercase font-mono"
+              className="text-xs px-4 py-2 bg-white border border-[#e7e5e4] text-[#0c0a09] rounded-full uppercase tracking-wider font-semibold hover:bg-red-50 hover:text-red-600 hover:border-red-200 transition-all"
             >
-              [CLEAR LOGS]
+              Clear Logs
             </button>
-
-            {onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 transition-colors uppercase font-mono"
-              >
-                [CLOSE]
-              </button>
-            )}
           </div>
         </div>
+      </div>
 
-        {/* Filter and Search Bar */}
-        <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 px-4 py-3 bg-zinc-900/40 border-b border-zinc-800 items-center">
-          <div className="sm:col-span-6 flex items-center bg-zinc-900 border border-zinc-800 px-3 py-1.5">
-            <span className="text-zinc-500 font-mono mr-2">&gt;</span>
+      {/* Grid: Main Table & Sidebar Inspector */}
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8 items-start flex-1">
+        {/* Main Logs Table Box */}
+        <div className="lg:col-span-2 bg-white border border-[#e7e5e4] rounded-xl shadow-sm overflow-hidden flex flex-col max-h-[70vh]">
+          {/* Filtering Bar */}
+          <div className="p-4 border-b border-[#e7e5e4] bg-[#fafafa] flex flex-wrap items-center gap-3">
             <input
               type="text"
-              placeholder="SEARCH LOG TEXT, SENDER, OR STEP ID..."
+              placeholder="Filter logs..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full bg-transparent text-zinc-100 placeholder-zinc-600 focus:outline-none font-mono"
+              className="flex-1 min-w-[200px] text-xs bg-white border border-[#e7e5e4] rounded-lg p-2.5 text-[#0c0a09] placeholder-[#777169] focus:outline-none focus:border-[#292524] transition-all"
             />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="text-zinc-500 hover:text-zinc-200 font-mono ml-2"
-              >
-                [x]
-              </button>
-            )}
-          </div>
-
-          <div className="sm:col-span-3 flex items-center gap-2">
-            <label className="text-zinc-500 uppercase whitespace-nowrap">SENDER:</label>
             <select
-              value={filterSender}
-              onChange={(e) => setFilterSender(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-800 px-2 py-1 text-zinc-200 focus:outline-none font-mono uppercase"
+              value={levelFilter}
+              onChange={(e) => setLevelFilter(e.target.value)}
+              className="text-xs bg-white border border-[#e7e5e4] rounded-lg p-2.5 text-[#0c0a09] focus:outline-none focus:border-[#292524] transition-all"
+            >
+              <option value="ALL">ALL LEVELS</option>
+              <option value="INFO">INFO</option>
+              <option value="WARN">WARN</option>
+              <option value="ERROR">ERROR</option>
+              <option value="EXEC">EXEC</option>
+              <option value="DEBUG">DEBUG</option>
+            </select>
+            <select
+              value={senderFilter}
+              onChange={(e) => setSenderFilter(e.target.value)}
+              className="text-xs bg-white border border-[#e7e5e4] rounded-lg p-2.5 text-[#0c0a09] focus:outline-none focus:border-[#292524] transition-all"
             >
               <option value="ALL">ALL SENDERS</option>
+              <option value="SYSTEM">SYSTEM</option>
               <option value="USER">USER</option>
               <option value="FRIDAY">FRIDAY</option>
-              <option value="SYSTEM">SYSTEM</option>
               <option value="ENGINE">ENGINE</option>
             </select>
           </div>
 
-          <div className="sm:col-span-3 flex items-center gap-2">
-            <label className="text-zinc-500 uppercase whitespace-nowrap">LEVEL:</label>
-            <select
-              value={filterLevel}
-              onChange={(e) => setFilterLevel(e.target.value)}
-              className="w-full bg-zinc-900 border border-zinc-800 px-2 py-1 text-zinc-200 focus:outline-none font-mono uppercase"
-            >
-              <option value="ALL">ALL LEVELS</option>
-              <option value="INFO">INFO</option>
-              <option value="EXEC">EXEC</option>
-              <option value="WARN">WARN</option>
-              <option value="ERROR">ERROR</option>
-              <option value="DEBUG">DEBUG</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Main Content Area: Split View with Log List & Step Details Inspector */}
-        <div className="flex-1 flex overflow-hidden">
-          {/* Left / Main Column: Log List */}
-          <div className="flex-1 overflow-y-auto divide-y divide-zinc-900/80">
+          {/* Logs List Area */}
+          <div className="flex-1 overflow-y-auto divide-y divide-[#e7e5e4]">
             {filteredLogs.length === 0 ? (
-              <div className="p-12 text-center text-zinc-600 font-mono">
-                -- NO MATCHING LOG ENTRIES FOUND --
+              <div className="p-12 text-center text-xs text-[#777169] uppercase font-semibold">
+                No matching operational logs found.
               </div>
             ) : (
               filteredLogs.map((log) => {
                 const isSelected = selectedLog?.id === log.id;
-                const hasDetails = Boolean(log.stepDetails);
+                let levelColor = "text-[#777169]";
+                if (log.level === "ERROR") levelColor = "text-red-600";
+                if (log.level === "WARN") levelColor = "text-amber-600";
+                if (log.level === "EXEC") levelColor = "text-cyan-600";
 
                 return (
                   <div
                     key={log.id}
-                    onClick={() => setSelectedLog(log)}
-                    className={`p-3 transition-colors cursor-pointer font-mono hover:bg-zinc-900/60 ${
-                      isSelected ? "bg-zinc-900 border-l-2 border-zinc-100" : ""
+                    onClick={() => setSelectedLog(isSelected ? null : log)}
+                    className={`p-3 text-xs flex items-start gap-3 cursor-pointer transition-colors ${
+                      isSelected
+                        ? "bg-[#fafafa] font-semibold"
+                        : "hover:bg-[#f0efed]/55"
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex items-center gap-3 font-mono">
-                        <span className="text-zinc-500 select-none">{log.timestamp}</span>
-
-                        {/* Sender Label */}
-                        <span className="font-bold text-zinc-300 tracking-wider">
-                          [{log.sender}]
-                        </span>
-
-                        {/* Level Tag */}
-                        <span className="text-zinc-400 font-mono">
-                          [{log.level}]
-                        </span>
-
-                        {hasDetails && (
-                          <span className="text-zinc-500 font-mono">
-                            [STEP #{log.stepDetails?.stepId || "EXEC"}]
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setSelectedLog(log);
-                        }}
-                        className="text-zinc-500 hover:text-zinc-200 text-xs font-mono uppercase"
-                      >
-                        [DETAILS]
-                      </button>
-                    </div>
-
-                    <div className="mt-1 text-zinc-200 leading-relaxed font-mono whitespace-pre-wrap break-words">
-                      {log.text}
-                    </div>
-
+                    <span className="text-[#a8a29e] font-mono shrink-0 select-none">{log.timestamp}</span>
+                    <span className={`font-semibold shrink-0 uppercase w-14 ${levelColor}`}>[{log.level}]</span>
+                    <span className="text-[#0c0a09] flex-1 break-all line-clamp-2">{log.text}</span>
                     {log.stepDetails && (
-                      <div className="mt-2 text-zinc-500 font-mono text-[11px] bg-zinc-900/40 p-2 border border-zinc-800/60 flex items-center justify-between">
-                        <span>
-                          ACTION: {log.stepDetails.action || "TASK_EXEC"} // STATUS: {log.stepDetails.status || "COMPLETED"}
-                        </span>
-                        <span>
-                          {log.stepDetails.durationMs ? `${log.stepDetails.durationMs}ms` : ""}
-                          {log.stepDetails.tokensUsed ? ` | ${log.stepDetails.tokensUsed} tokens` : ""}
-                        </span>
-                      </div>
+                      <span className="text-[10px] bg-[#f0efed] px-2 py-0.5 rounded-full font-bold uppercase shrink-0">
+                        Step
+                      </span>
                     )}
                   </div>
                 );
               })
             )}
-            <div ref={logListEndRef} />
           </div>
+        </div>
 
-          {/* Right Column: Step Details Inspector Panel (if selected) */}
-          {selectedLog && (
-            <div className="w-96 border-l border-zinc-800 bg-zinc-950 flex flex-col overflow-hidden">
-              <div className="flex items-center justify-between px-4 py-3 bg-zinc-900/80 border-b border-zinc-800">
-                <span className="font-bold text-zinc-200 uppercase">
-                  STEP DETAILS INSPECTOR
+        {/* Sidebar Inspector Box */}
+        <div className="bg-white border border-[#e7e5e4] rounded-xl shadow-sm overflow-hidden flex flex-col max-h-[70vh]">
+          {selectedLog ? (
+            <div className="flex flex-col h-full divide-y divide-[#e7e5e4]">
+              <div className="flex items-center justify-between px-5 py-4 bg-[#fafafa]">
+                <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">
+                  Step Details Inspector
                 </span>
                 <button
                   type="button"
                   onClick={() => setSelectedLog(null)}
-                  className="text-zinc-400 hover:text-zinc-100 font-mono"
+                  className="text-xs text-[#777169] hover:underline uppercase tracking-wider font-semibold"
                 >
-                  [CLOSE]
+                  Close
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-4 space-y-4 font-mono text-xs">
+              <div className="flex-1 overflow-y-auto p-5 space-y-4 font-sans text-xs">
                 <div>
-                  <span className="text-zinc-500 block uppercase">LOG ENTRY ID</span>
-                  <span className="text-zinc-200">{selectedLog.id}</span>
+                  <span className="text-[#777169] block font-semibold uppercase tracking-wider">Log Entry ID</span>
+                  <span className="text-[#0c0a09] font-mono">{selectedLog.id}</span>
                 </div>
 
                 <div>
-                  <span className="text-zinc-500 block uppercase">TIMESTAMP</span>
-                  <span className="text-zinc-200">{selectedLog.timestamp}</span>
+                  <span className="text-[#777169] block font-semibold uppercase tracking-wider">Timestamp</span>
+                  <span className="text-[#0c0a09] font-mono">{selectedLog.timestamp}</span>
                 </div>
 
                 <div>
-                  <span className="text-zinc-500 block uppercase">SENDER & LEVEL</span>
-                  <span className="text-zinc-200">
+                  <span className="text-[#777169] block font-semibold uppercase tracking-wider">Sender & Level</span>
+                  <span className="text-[#0c0a09] font-mono">
                     {selectedLog.sender} // {selectedLog.level}
                   </span>
                 </div>
 
                 <div>
-                  <span className="text-zinc-500 block uppercase">LOG MESSAGE</span>
-                  <div className="bg-zinc-900 border border-zinc-800 p-2 text-zinc-100 mt-1 whitespace-pre-wrap">
+                  <span className="text-[#777169] block font-semibold uppercase tracking-wider">Log Message</span>
+                  <div className="bg-[#fafafa] border border-[#e7e5e4] p-3 text-[#0c0a09] rounded-lg mt-1 font-mono whitespace-pre-wrap leading-relaxed">
                     {selectedLog.text}
                   </div>
                 </div>
 
                 {selectedLog.stepDetails ? (
-                  <div className="space-y-3 border-t border-zinc-800 pt-3">
-                    <span className="text-zinc-400 font-bold block uppercase">
-                      EXECUTION STEP METADATA
+                  <div className="space-y-4 pt-4">
+                    <span className="text-[#0c0a09] font-bold block uppercase tracking-wider">
+                      Execution Step Metadata
                     </span>
 
                     {selectedLog.stepDetails.stepId && (
                       <div>
-                        <span className="text-zinc-500 block uppercase">STEP NUMBER</span>
-                        <span className="text-zinc-200">#{selectedLog.stepDetails.stepId}</span>
+                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Step Number</span>
+                        <span className="text-[#0c0a09] font-mono">#{selectedLog.stepDetails.stepId}</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.action && (
                       <div>
-                        <span className="text-zinc-500 block uppercase">ACTION IDENTIFIER</span>
-                        <span className="text-zinc-200">{selectedLog.stepDetails.action}</span>
+                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Action Identifier</span>
+                        <span className="text-[#0c0a09] font-mono">{selectedLog.stepDetails.action}</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.status && (
                       <div>
-                        <span className="text-zinc-500 block uppercase">EXECUTION STATUS</span>
-                        <span className="text-zinc-200">{selectedLog.stepDetails.status}</span>
+                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Execution Status</span>
+                        <span className="text-[#0c0a09] font-mono">{selectedLog.stepDetails.status}</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.durationMs !== undefined && (
                       <div>
-                        <span className="text-zinc-500 block uppercase">DURATION</span>
-                        <span className="text-zinc-200">{selectedLog.stepDetails.durationMs} ms</span>
+                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Duration</span>
+                        <span className="text-[#0c0a09] font-mono">{selectedLog.stepDetails.durationMs} ms</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.tokensUsed !== undefined && (
                       <div>
-                        <span className="text-zinc-500 block uppercase">TOKENS CONSUMED</span>
-                        <span className="text-zinc-200">{selectedLog.stepDetails.tokensUsed}</span>
+                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Tokens Consumed</span>
+                        <span className="text-[#0c0a09] font-mono">{selectedLog.stepDetails.tokensUsed}</span>
                       </div>
                     )}
 
                     {selectedLog.stepDetails.rawPayload && (
                       <div>
-                        <span className="text-zinc-500 block uppercase">RAW STEP PAYLOAD</span>
-                        <pre className="bg-zinc-900 border border-zinc-800 p-2 text-zinc-300 mt-1 overflow-x-auto text-[11px]">
+                        <span className="text-[#777169] block font-semibold uppercase tracking-wider">Raw Step Payload</span>
+                        <pre className="bg-[#fafafa] border border-[#e7e5e4] p-3 text-[#4e4e4e] rounded-lg mt-1 overflow-x-auto text-[11px] font-mono leading-relaxed">
                           {JSON.stringify(selectedLog.stepDetails.rawPayload, null, 2)}
-                        </pre>
-                      </div>
-                    )}
-
-                    {selectedLog.stepDetails.errorStack && (
-                      <div>
-                        <span className="text-zinc-500 block uppercase">STACK TRACE</span>
-                        <pre className="bg-zinc-900 border border-zinc-800 p-2 text-zinc-400 mt-1 overflow-x-auto text-[11px]">
-                          {selectedLog.stepDetails.errorStack}
                         </pre>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="border-t border-zinc-800 pt-3 text-zinc-500">
-                    -- NO STEP STEP METADATA ATTACHED TO THIS ENTRY --
+                  <div className="text-[#a8a29e] font-semibold text-[10px] uppercase">
+                    -- No Step Step Metadata Attached --
                   </div>
                 )}
               </div>
             </div>
+          ) : (
+            <div className="p-12 text-center text-xs text-[#777169] uppercase font-semibold my-auto">
+              Select a log entry to inspect full metadata.
+            </div>
           )}
         </div>
+      </div>
 
-        {/* Clear Logs Confirmation Modal Overlay */}
-        {showConfirmClear && (
-          <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-4 z-50">
-            <div className="bg-zinc-950 border border-zinc-800 p-6 max-w-md w-full space-y-4 font-mono text-xs">
-              <div className="font-bold text-zinc-100 uppercase text-sm">
-                CONFIRM LOG PURGE
-              </div>
-              <p className="text-zinc-400 leading-relaxed">
-                ARE YOU SURE YOU WANT TO CLEAR ALL LOCAL AND BACKEND LOG HISTORIES? THIS ACTION CANNOT BE UNDONE.
-              </p>
-              <div className="flex items-center justify-end gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setShowConfirmClear(false)}
-                  className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 uppercase"
-                >
-                  [CANCEL]
-                </button>
-                <button
-                  type="button"
-                  disabled={isClearing}
-                  onClick={handleClearLogs}
-                  className="px-4 py-2 bg-zinc-100 hover:bg-white text-zinc-950 font-bold border border-zinc-200 uppercase"
-                >
-                  {isClearing ? "[PURGING...]" : "[CONFIRM CLEAR]"}
-                </button>
-              </div>
+      {/* Confirm Purge Overlay */}
+      {showConfirmClear && (
+        <div className="absolute inset-0 bg-[#0c0a09]/30 backdrop-blur-sm flex items-center justify-center p-4 z-50">
+          <div className="bg-white border border-[#e7e5e4] p-6 max-w-md w-full space-y-4 rounded-xl shadow-xl">
+            <div className="font-serif text-xl font-light text-[#0c0a09]">
+              Confirm Log Purge
+            </div>
+            <p className="text-sm text-[#4e4e4e] leading-relaxed">
+              Are you sure you want to clear all local and backend log histories? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowConfirmClear(false)}
+                className="px-4 py-2 bg-[#f0efed] hover:bg-[#e7e5e4] text-[#0c0a09] rounded-full text-xs font-semibold uppercase tracking-wider"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={isClearing}
+                onClick={handleClearLogs}
+                className="px-5 py-2 bg-[#dc2626] hover:bg-red-700 text-white rounded-full text-xs font-semibold uppercase tracking-wider"
+              >
+                {isClearing ? "Purging..." : "Confirm"}
+              </button>
             </div>
           </div>
-        )}
-
-        {/* Footer Info Bar */}
-        <div className="flex items-center justify-between px-4 py-2 bg-zinc-900/90 border-t border-zinc-800 text-[11px] text-zinc-500 font-mono">
-          <span>ENDPOINT: {logsEndpoint}</span>
-          <span>STATUS: {autoRefresh ? "POLLING ACTIVE (4s)" : "MANUAL REFRESH"}</span>
         </div>
-      </div>
+      )}
     </div>
   );
 }

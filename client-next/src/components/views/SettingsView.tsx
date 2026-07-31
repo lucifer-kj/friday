@@ -77,6 +77,10 @@ export function SettingsView({ isOpen = true, onClose, className = "" }: Setting
     }
   };
 
+  const handleSaveDefault = () => {
+    handleSave();
+  };
+
   const handleReset = () => {
     setConfig(DEFAULT_SETTINGS);
     try {
@@ -139,85 +143,90 @@ export function SettingsView({ isOpen = true, onClose, className = "" }: Setting
   };
 
   return (
-    <div
-      className={`fixed inset-0 z-50 flex items-center justify-center bg-black/90 p-4 font-mono text-xs text-zinc-200 select-none ${className}`}
-    >
-      <div className="w-full max-w-4xl max-h-[90vh] flex flex-col bg-zinc-950 border border-zinc-800 shadow-2xl overflow-hidden">
-        {/* Header Bar */}
-        <div className="flex items-center justify-between px-4 py-3 bg-zinc-900/90 border-b border-zinc-800">
-          <div className="flex items-center gap-3">
-            <span className="text-zinc-500 font-bold">&gt;&gt;</span>
-            <span className="font-bold tracking-widest text-zinc-100 uppercase">
-              SETTINGS // CONFIGURATION
-            </span>
+    <div className={`w-full min-h-full bg-[#f5f5f5] text-[#0c0a09] font-sans p-6 md:p-12 flex flex-col gap-8 ${className}`}>
+      {/* Header Section */}
+      <div className="border-b border-[#e7e5e4] pb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="text-xs uppercase tracking-widest text-[#777169] font-semibold mb-2">
+              System // Configuration
+            </div>
+            <h1 className="text-4xl font-serif font-light text-[#0c0a09] tracking-tight">
+              Settings & Overrides
+            </h1>
           </div>
-          <div className="flex items-center gap-2">
-            {onClose && (
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-3 py-1 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 transition-colors uppercase font-mono"
-              >
-                [CLOSE]
-              </button>
-            )}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={handleReset}
+              className="text-xs px-4 py-2 bg-[#f0efed] hover:bg-[#e7e5e4] border border-[#e7e5e4] text-[#0c0a09] rounded-full uppercase tracking-wider font-semibold transition-all"
+            >
+              Reset Defaults
+            </button>
+            <button
+              onClick={handleSaveDefault}
+              className="text-xs px-4 py-2 bg-[#292524] hover:bg-[#0c0a09] text-white rounded-full uppercase tracking-wider font-semibold transition-all"
+            >
+              Save Settings
+            </button>
           </div>
         </div>
 
-        {/* Status Message Overlay */}
+        {/* Status Message */}
         {saveMessage && (
-          <div className="bg-zinc-900 border-b border-zinc-800 px-4 py-1.5 text-center text-zinc-200 font-bold tracking-wider">
-            {saveMessage}
+          <div className="mt-4 p-3 bg-white border border-[#e7e5e4] text-xs text-[#0c0a09] uppercase tracking-wider font-semibold flex justify-between items-center rounded-xl">
+            <span>{saveMessage}</span>
           </div>
         )}
+      </div>
 
-        {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-8">
-          {/* SECTION 1: SYSTEM IDENTITY PREFERENCES */}
-          <section className="space-y-4">
-            <div className="border-b border-zinc-800 pb-1">
-              <h2 className="text-zinc-400 font-bold uppercase tracking-wider">
-                01. SYSTEM IDENTITY PREFERENCES
-              </h2>
-            </div>
+      {/* Content Panels */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+        {/* Panel 1: System Identity Preferences */}
+        <div className="p-6 bg-white border border-[#e7e5e4] rounded-xl space-y-6 shadow-sm">
+          <div className="border-b border-[#e7e5e4] pb-3">
+            <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">[ 01. System Identity Preferences ]</span>
+          </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">SYSTEM CALLSIGN / NAME</label>
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-xs text-[#777169] uppercase font-semibold block">System Callsign / Name</label>
                 <input
                   type="text"
                   value={config.systemName}
                   onChange={(e) => handleChange("systemName", e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
+                  className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
                 />
               </div>
 
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">OPERATOR HANDLE</label>
+              <div className="space-y-2">
+                <label className="text-xs text-[#777169] uppercase font-semibold block">Operator Handle</label>
                 <input
                   type="text"
                   value={config.operatorHandle}
                   onChange={(e) => handleChange("operatorHandle", e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
+                  className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
                 />
               </div>
+            </div>
 
-              <div className="space-y-1 md:col-span-2">
-                <label className="text-zinc-400 block uppercase">SYSTEM PERSONA & ROLE</label>
-                <input
-                  type="text"
-                  value={config.systemRole}
-                  onChange={(e) => handleChange("systemRole", e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
-                />
-              </div>
+            <div className="space-y-2">
+              <label className="text-xs text-[#777169] uppercase font-semibold block">System Persona & Role</label>
+              <input
+                type="text"
+                value={config.systemRole}
+                onChange={(e) => handleChange("systemRole", e.target.value)}
+                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+              />
+            </div>
 
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">VOICE MODE</label>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <label className="text-xs text-[#777169] uppercase font-semibold block">Voice Mode</label>
                 <select
                   value={config.voiceMode}
                   onChange={(e) => handleChange("voiceMode", e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
+                  className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
                 >
                   <option value="SYNTHESIZED_NATURAL">SYNTHESIZED NATURAL</option>
                   <option value="EXECUTIVE_CONCISE">EXECUTIVE CONCISE</option>
@@ -226,8 +235,8 @@ export function SettingsView({ isOpen = true, onClose, className = "" }: Setting
                 </select>
               </div>
 
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">DEBUG LOG LEVEL</label>
+              <div className="space-y-2">
+                <label className="text-xs text-[#777169] uppercase font-semibold block">Debug Log Level</label>
                 <select
                   value={config.debugLogLevel}
                   onChange={(e) =>
@@ -236,7 +245,7 @@ export function SettingsView({ isOpen = true, onClose, className = "" }: Setting
                       e.target.value as SettingsConfig["debugLogLevel"]
                     )
                   }
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
+                  className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
                 >
                   <option value="VERBOSE">VERBOSE</option>
                   <option value="STANDARD">STANDARD</option>
@@ -244,220 +253,181 @@ export function SettingsView({ isOpen = true, onClose, className = "" }: Setting
                   <option value="SILENT">SILENT</option>
                 </select>
               </div>
+            </div>
 
-              <div className="flex items-center justify-between md:col-span-2 bg-zinc-900/50 border border-zinc-800 px-4 py-3">
+            <div className="flex items-center justify-between bg-[#fafafa] border border-[#e7e5e4] px-4 py-3.5 rounded-xl">
+              <div className="max-w-[70%]">
+                <span className="text-sm font-semibold text-[#0c0a09] block uppercase">EXECUTIVE MODE</span>
+                <span className="text-xs text-[#777169] block leading-relaxed mt-0.5">
+                  Bypasses non-critical intermediate confirmations and optimizes for rapid agent workflow execution.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => handleChange("executiveMode", !config.executiveMode)}
+                className={`text-xs px-4 py-2 border rounded-full font-semibold transition-colors uppercase tracking-wider ${
+                  config.executiveMode
+                    ? "bg-[#292524] text-white border-transparent"
+                    : "bg-white text-[#0c0a09] border-[#e7e5e4] hover:bg-[#f0efed]"
+                }`}
+              >
+                {config.executiveMode ? "Enabled" : "Disabled"}
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Panel 2: L1 Semantic Memory Cache */}
+        <div className="p-6 bg-white border border-[#e7e5e4] rounded-xl space-y-6 shadow-sm">
+          <div className="border-b border-[#e7e5e4] pb-3">
+            <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">[ 02. L1 Semantic Memory Cache ]</span>
+          </div>
+
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <div className="flex justify-between text-xs font-semibold text-[#777169]">
+                <label className="uppercase">L1 Cache Size Allocation</label>
+                <span className="text-[#0c0a09]">{config.l1CacheSizeMb} MB</span>
+              </div>
+              <input
+                type="range"
+                min="64"
+                max="4096"
+                step="64"
+                value={config.l1CacheSizeMb}
+                onChange={(e) => handleChange("l1CacheSizeMb", parseInt(e.target.value, 10))}
+                className="w-full accent-[#292524] bg-[#f0efed] h-1 cursor-pointer rounded-full"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs text-[#777169] uppercase font-semibold block">Max Cached Vectors</label>
+              <input
+                type="number"
+                value={config.maxVectorCount}
+                onChange={(e) =>
+                  handleChange("maxVectorCount", parseInt(e.target.value, 10) || 1000)
+                }
+                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs text-[#777169] uppercase font-semibold block">Cache TTL Pruning Strategy</label>
+              <select
+                value={config.cacheTtlStrategy}
+                onChange={(e) =>
+                  handleChange(
+                    "cacheTtlStrategy",
+                    e.target.value as SettingsConfig["cacheTtlStrategy"]
+                  )
+                }
+                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+              >
+                <option value="LRU">LEAST RECENTLY USED (LRU)</option>
+                <option value="FIFO">FIRST IN FIRST OUT (FIFO)</option>
+                <option value="NEVER">MANUAL PURGE ONLY (NEVER)</option>
+              </select>
+            </div>
+
+            <div className="bg-[#fafafa] border border-[#e7e5e4] rounded-xl p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e7e5e4] pb-3">
                 <div>
-                  <span className="text-zinc-200 font-bold block uppercase">EXECUTIVE MODE</span>
-                  <span className="text-zinc-500 block">
-                    Bypasses non-critical intermediate confirmations and optimizes for rapid agent workflow execution.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => handleChange("executiveMode", !config.executiveMode)}
-                  className={`px-4 py-1.5 border font-mono transition-colors ${
-                    config.executiveMode
-                      ? "bg-zinc-100 text-zinc-950 font-bold border-zinc-100"
-                      : "bg-zinc-900 text-zinc-400 border-zinc-800 hover:border-zinc-700"
-                  }`}
-                >
-                  {config.executiveMode ? "[ENABLED]" : "[DISABLED]"}
-                </button>
-              </div>
-            </div>
-          </section>
-
-          {/* SECTION 2: L1 SEMANTIC MEMORY CACHE */}
-          <section className="space-y-4">
-            <div className="border-b border-zinc-800 pb-1">
-              <h2 className="text-zinc-400 font-bold uppercase tracking-wider">
-                02. L1 SEMANTIC MEMORY CACHE
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <div className="flex justify-between text-zinc-400">
-                  <label className="uppercase">L1 CACHE SIZE ALLOCATION</label>
-                  <span>{config.l1CacheSizeMb} MB</span>
-                </div>
-                <input
-                  type="range"
-                  min="64"
-                  max="4096"
-                  step="64"
-                  value={config.l1CacheSizeMb}
-                  onChange={(e) => handleChange("l1CacheSizeMb", parseInt(e.target.value, 10))}
-                  className="w-full accent-zinc-200 bg-zinc-900"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">MAX CACHED VECTORS</label>
-                <input
-                  type="number"
-                  value={config.maxVectorCount}
-                  onChange={(e) =>
-                    handleChange("maxVectorCount", parseInt(e.target.value, 10) || 1000)
-                  }
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
-                />
-              </div>
-
-              <div className="space-y-1 md:col-span-2">
-                <label className="text-zinc-400 block uppercase">CACHE TTL PRUNING STRATEGY</label>
-                <select
-                  value={config.cacheTtlStrategy}
-                  onChange={(e) =>
-                    handleChange(
-                      "cacheTtlStrategy",
-                      e.target.value as SettingsConfig["cacheTtlStrategy"]
-                    )
-                  }
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
-                >
-                  <option value="LRU">LEAST RECENTLY USED (LRU)</option>
-                  <option value="FIFO">FIRST IN FIRST OUT (FIFO)</option>
-                  <option value="NEVER">MANUAL PURGE ONLY (NEVER)</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Cache Stats Display & Prune Trigger */}
-            <div className="bg-zinc-900/60 border border-zinc-800 p-4 space-y-3">
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-zinc-800/80 pb-3">
-                <div>
-                  <span className="text-zinc-300 font-bold block uppercase">
-                    CURRENT L1 CACHE STATUS
-                  </span>
-                  <span className="text-zinc-500 block">
-                    128.4 MB / {config.l1CacheSizeMb} MB ALLOCATED (25.1% UTILIZATION) // 2,450 VECTORS ACTIVE
+                  <span className="text-sm font-semibold text-[#0c0a09] block uppercase">Current L1 Cache Status</span>
+                  <span className="text-xs text-[#777169] block leading-relaxed mt-0.5">
+                    128.4 MB / {config.l1CacheSizeMb} MB Allocated (25.1% Utilization) // 2,450 Vectors Active
                   </span>
                 </div>
                 <button
                   type="button"
                   disabled={isPruning}
                   onClick={handlePruneMemory}
-                  className="px-4 py-2 bg-zinc-100 hover:bg-white text-zinc-950 font-bold border border-zinc-200 disabled:opacity-50 transition-colors uppercase font-mono whitespace-nowrap"
+                  className="px-4 py-2 bg-[#292524] hover:bg-[#0c0a09] text-white text-xs font-semibold uppercase tracking-wider rounded-full transition-colors disabled:opacity-50 whitespace-nowrap"
                 >
-                  {isPruning ? "[PRUNING...]" : "[POST /memory/prune]"}
+                  {isPruning ? "Pruning..." : "Prune Memory"}
                 </button>
               </div>
 
               {pruneStatus && (
-                <div className="text-zinc-300 bg-zinc-950 border border-zinc-800 px-3 py-2 font-mono">
+                <div className="text-xs font-semibold text-[#4e4e4e] uppercase bg-white border border-[#e7e5e4] p-3 rounded-lg">
                   {pruneStatus}
                 </div>
               )}
             </div>
-          </section>
-
-          {/* SECTION 3: BACKEND SERVICE ENDPOINTS CONFIGURATION */}
-          <section className="space-y-4">
-            <div className="border-b border-zinc-800 pb-1">
-              <h2 className="text-zinc-400 font-bold uppercase tracking-wider">
-                03. BACKEND SERVICE ENDPOINTS CONFIGURATION
-              </h2>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">BASE REST API URL</label>
-                <input
-                  type="text"
-                  value={config.apiBaseUrl}
-                  onChange={(e) => handleChange("apiBaseUrl", e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">WEBSOCKET GATEWAY ENDPOINT</label>
-                <input
-                  type="text"
-                  value={config.wsEndpointUrl}
-                  onChange={(e) => handleChange("wsEndpointUrl", e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">MEMORY API ENDPOINT</label>
-                <input
-                  type="text"
-                  value={config.memoryEndpointUrl}
-                  onChange={(e) => handleChange("memoryEndpointUrl", e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
-                />
-              </div>
-
-              <div className="space-y-1">
-                <label className="text-zinc-400 block uppercase">LOGS API ENDPOINT</label>
-                <input
-                  type="text"
-                  value={config.logsEndpointUrl}
-                  onChange={(e) => handleChange("logsEndpointUrl", e.target.value)}
-                  className="w-full bg-zinc-900 border border-zinc-800 px-3 py-2 text-zinc-100 focus:outline-none focus:border-zinc-600 font-mono"
-                />
-              </div>
-            </div>
-
-            {/* Test Connection Panel */}
-            <div className="bg-zinc-900/60 border border-zinc-800 p-4 space-y-3">
-              <div className="flex items-center justify-between border-b border-zinc-800/80 pb-3">
-                <div>
-                  <span className="text-zinc-300 font-bold block uppercase">
-                    ENDPOINT CONNECTION DIAGNOSTICS
-                  </span>
-                  <span className="text-zinc-500 block">
-                    Ping backend services to verify health and latency.
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  disabled={isTesting}
-                  onClick={handleTestConnection}
-                  className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-200 border border-zinc-700 disabled:opacity-50 transition-colors uppercase font-mono whitespace-nowrap"
-                >
-                  {isTesting ? "[TESTING...]" : "[TEST CONNECTION]"}
-                </button>
-              </div>
-
-              {testStatus && (
-                <div className="text-zinc-300 bg-zinc-950 border border-zinc-800 px-3 py-2 font-mono">
-                  {testStatus}
-                </div>
-              )}
-            </div>
-          </section>
+          </div>
         </div>
 
-        {/* Footer Actions */}
-        <div className="flex items-center justify-between px-6 py-4 bg-zinc-900/90 border-t border-zinc-800">
-          <button
-            type="button"
-            onClick={handleReset}
-            className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 border border-zinc-800 transition-colors uppercase font-mono"
-          >
-            [RESET DEFAULTS]
-          </button>
-          <div className="flex items-center gap-3">
-            {onClose && (
+        {/* Panel 3: Backend Service Endpoints */}
+        <div className="p-6 bg-white border border-[#e7e5e4] rounded-xl space-y-6 shadow-sm lg:col-span-2">
+          <div className="border-b border-[#e7e5e4] pb-3">
+            <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">[ 03. Backend Service Endpoints Configuration ]</span>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <label className="text-xs text-[#777169] uppercase font-semibold block">Base REST API URL</label>
+              <input
+                type="text"
+                value={config.apiBaseUrl}
+                onChange={(e) => handleChange("apiBaseUrl", e.target.value)}
+                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs text-[#777169] uppercase font-semibold block">Websocket Gateway Endpoint</label>
+              <input
+                type="text"
+                value={config.wsEndpointUrl}
+                onChange={(e) => handleChange("wsEndpointUrl", e.target.value)}
+                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs text-[#777169] uppercase font-semibold block">Memory API Endpoint</label>
+              <input
+                type="text"
+                value={config.memoryEndpointUrl}
+                onChange={(e) => handleChange("memoryEndpointUrl", e.target.value)}
+                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-xs text-[#777169] uppercase font-semibold block">Logs API Endpoint</label>
+              <input
+                type="text"
+                value={config.logsEndpointUrl}
+                onChange={(e) => handleChange("logsEndpointUrl", e.target.value)}
+                className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
+              />
+            </div>
+          </div>
+
+          <div className="bg-[#fafafa] border border-[#e7e5e4] rounded-xl p-4 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#e7e5e4] pb-3">
+              <div>
+                <span className="text-sm font-semibold text-[#0c0a09] block uppercase">Endpoint Connection Diagnostics</span>
+                <span className="text-xs text-[#777169] block leading-relaxed mt-0.5">
+                  Ping backend services to verify health and latency parameters.
+                </span>
+              </div>
               <button
                 type="button"
-                onClick={onClose}
-                className="px-4 py-2 bg-zinc-900 hover:bg-zinc-800 text-zinc-300 border border-zinc-700 transition-colors uppercase font-mono"
+                disabled={isTesting}
+                onClick={handleTestConnection}
+                className="px-4 py-2 bg-[#292524] hover:bg-[#0c0a09] text-white text-xs font-semibold uppercase tracking-wider rounded-full transition-colors disabled:opacity-50 whitespace-nowrap"
               >
-                [CANCEL]
+                {isTesting ? "Testing..." : "Test Connection"}
               </button>
+            </div>
+
+            {testStatus && (
+              <div className="text-xs font-semibold text-[#4e4e4e] uppercase bg-white border border-[#e7e5e4] p-3 rounded-lg">
+                {testStatus}
+              </div>
             )}
-            <button
-              type="button"
-              onClick={handleSave}
-              className="px-6 py-2 bg-zinc-100 hover:bg-white text-zinc-950 font-bold border border-zinc-200 transition-colors uppercase font-mono"
-            >
-              [SAVE SETTINGS]
-            </button>
           </div>
         </div>
       </div>

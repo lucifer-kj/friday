@@ -187,21 +187,21 @@ export function VoiceLabView() {
   const calculatedLatencyMs = ((bufferSize / 48000) * 1000).toFixed(2);
 
   return (
-    <div className="w-full max-w-5xl mx-auto p-6 font-mono bg-black text-zinc-100 border border-zinc-800 space-y-8">
+    <div className="w-full max-w-5xl mx-auto p-6 md:p-12 font-sans bg-[#f5f5f5] text-[#0c0a09] space-y-8">
       {/* Header Section */}
-      <div className="border-b border-zinc-800 pb-4">
-        <div className="flex items-center justify-between">
+      <div className="border-b border-[#e7e5e4] pb-6">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
           <div>
-            <h1 className="text-xl font-bold text-white tracking-tight uppercase">
-              VOICE LAB // AUDIO SYNTHESIS & I/O DIAGNOSTICS
+            <div className="text-xs uppercase tracking-widest text-[#777169] font-semibold mb-2">
+              Voice Lab // Diagnostics
+            </div>
+            <h1 className="text-4xl font-serif font-light text-[#0c0a09] tracking-tight">
+              Audio Synthesis & Routing
             </h1>
-            <p className="text-xs text-zinc-400 mt-1">
-              PIPER NEURAL TTS PREVIEW & REAL-TIME DSP SIGNAL CHAIN
-            </p>
           </div>
-          <div className="text-right text-xs text-zinc-400">
-            <div>DSP STATUS: <span className="text-white font-bold">{synthStatus}</span></div>
-            <div>SAMPLE RATE: <span className="text-white">48000 HZ</span></div>
+          <div className="text-left md:text-right text-xs text-[#777169] font-semibold space-y-0.5">
+            <div>DSP STATUS: <span className="text-[#0c0a09] font-bold">{synthStatus}</span></div>
+            <div>SAMPLE RATE: <span className="text-[#0c0a09]">48000 HZ</span></div>
           </div>
         </div>
       </div>
@@ -209,24 +209,24 @@ export function VoiceLabView() {
       {/* Grid Layout: I/O Hardware & Gain Meter */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Section: Audio Input / Output Hardware */}
-        <div className="p-4 bg-zinc-950 border border-zinc-800 space-y-4">
-          <div className="flex items-center justify-between border-b border-zinc-800 pb-2">
-            <span className="text-sm font-bold text-white uppercase">[ AUDIO I/O ROUTING ]</span>
+        <div className="p-6 bg-white border border-[#e7e5e4] rounded-xl space-y-5 shadow-sm">
+          <div className="flex items-center justify-between border-b border-[#e7e5e4] pb-3">
+            <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">[ Audio I/O Routing ]</span>
             <button
               onClick={refreshDevices}
-              className="text-xs px-2 py-1 bg-zinc-900 border border-zinc-700 hover:bg-zinc-800 text-zinc-200 transition-colors"
+              className="text-xs font-semibold text-[#0c0a09] hover:underline uppercase tracking-wider"
             >
-              [REFRESH DEVICES]
+              Refresh Devices
             </button>
           </div>
 
           {/* Audio Input Selector */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-zinc-400 uppercase block">AUDIO INPUT DEVICE (MIC)</label>
+          <div className="space-y-2">
+            <label className="text-xs text-[#777169] uppercase font-semibold block">Audio Input Device (Mic)</label>
             <select
               value={selectedInput}
               onChange={(e) => setSelectedInput(e.target.value)}
-              className="w-full text-xs bg-zinc-900 border border-zinc-800 text-zinc-100 p-2 focus:outline-none focus:border-zinc-500"
+              className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
             >
               {inputDevices.length === 0 ? (
                 <option value="">NO INPUT DEVICES DETECTED</option>
@@ -241,12 +241,12 @@ export function VoiceLabView() {
           </div>
 
           {/* Audio Output Selector */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-zinc-400 uppercase block">AUDIO OUTPUT DEVICE (SPEAKER)</label>
+          <div className="space-y-2">
+            <label className="text-xs text-[#777169] uppercase font-semibold block">Audio Output Device (Speaker)</label>
             <select
               value={selectedOutput}
               onChange={(e) => setSelectedOutput(e.target.value)}
-              className="w-full text-xs bg-zinc-900 border border-zinc-800 text-zinc-100 p-2 focus:outline-none focus:border-zinc-500"
+              className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
             >
               {outputDevices.length === 0 ? (
                 <option value="">NO OUTPUT DEVICES DETECTED</option>
@@ -261,10 +261,10 @@ export function VoiceLabView() {
           </div>
 
           {/* Buffer Size & Latency Settings */}
-          <div className="pt-2 border-t border-zinc-800 space-y-2">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-zinc-400 uppercase">AUDIO BUFFER SIZE</span>
-              <span className="text-white font-bold">{bufferSize} SAMPLES ({calculatedLatencyMs} ms)</span>
+          <div className="pt-3 border-t border-[#e7e5e4] space-y-3">
+            <div className="flex justify-between items-center text-xs font-semibold text-[#777169]">
+              <span className="uppercase">AUDIO BUFFER SIZE</span>
+              <span className="text-[#0c0a09] font-bold">{bufferSize} SAMPLES ({calculatedLatencyMs} ms)</span>
             </div>
             <input
               type="range"
@@ -273,9 +273,9 @@ export function VoiceLabView() {
               step="128"
               value={bufferSize}
               onChange={(e) => setBufferSize(Number(e.target.value))}
-              className="w-full accent-white bg-zinc-800 h-1 rounded-none cursor-pointer"
+              className="w-full accent-[#292524] bg-[#f0efed] h-1 rounded-full cursor-pointer"
             />
-            <div className="flex justify-between text-[10px] text-zinc-500 font-mono">
+            <div className="flex justify-between text-[10px] text-[#a8a29e] font-mono">
               <span>128 (2.67ms)</span>
               <span>1024 (21.33ms)</span>
               <span>4096 (85.33ms)</span>
@@ -284,24 +284,24 @@ export function VoiceLabView() {
         </div>
 
         {/* Section: Live Gain Meter & Volume Toggles */}
-        <div className="p-4 bg-zinc-950 border border-zinc-800 space-y-4">
-          <div className="border-b border-zinc-800 pb-2">
-            <span className="text-sm font-bold text-white uppercase">[ LIVE GAIN METER & LEVEL CONTROL ]</span>
+        <div className="p-6 bg-white border border-[#e7e5e4] rounded-xl space-y-5 shadow-sm">
+          <div className="border-b border-[#e7e5e4] pb-3">
+            <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">[ Live Gain Meter & Level Control ]</span>
           </div>
 
           {/* Input Gain Controls & Meter */}
-          <div className="space-y-2">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-zinc-400 uppercase">INPUT MIC GAIN: {micMuted ? "MUTED" : `${micGain}%`}</span>
+          <div className="space-y-3">
+            <div className="flex justify-between items-center text-xs font-semibold text-[#777169]">
+              <span className="uppercase">INPUT MIC GAIN: {micMuted ? "MUTED" : `${micGain}%`}</span>
               <button
                 onClick={() => setMicMuted(!micMuted)}
-                className={`text-xs px-2 py-0.5 border ${
+                className={`text-xs px-2.5 py-1 rounded-full border ${
                   micMuted
-                    ? "bg-white text-black border-white font-bold"
-                    : "bg-zinc-900 text-zinc-300 border-zinc-700 hover:bg-zinc-800"
+                    ? "bg-[#292524] text-white border-transparent font-bold"
+                    : "bg-[#f0efed] text-[#0c0a09] border-transparent hover:bg-[#e7e5e4]"
                 }`}
               >
-                {micMuted ? "[UNMUTE MIC]" : "[MUTE MIC]"}
+                {micMuted ? "Unmute Mic" : "Mute Mic"}
               </button>
             </div>
             <input
@@ -311,16 +311,16 @@ export function VoiceLabView() {
               value={micGain}
               disabled={micMuted}
               onChange={(e) => setMicGain(Number(e.target.value))}
-              className="w-full accent-white bg-zinc-800 h-1 cursor-pointer disabled:opacity-30"
+              className="w-full accent-[#292524] bg-[#f0efed] h-1 cursor-pointer disabled:opacity-30"
             />
             {/* Input Audio Level Meter Bar */}
-            <div className="w-full bg-zinc-900 border border-zinc-800 h-3 p-0.5 flex items-center">
+            <div className="w-full bg-[#f0efed] rounded-full h-3 p-0.5 flex items-center">
               <div
-                className="h-full bg-zinc-200 transition-all duration-75"
+                className="h-full bg-[#292524] rounded-full transition-all duration-75"
                 style={{ width: `${inputLevel}%` }}
               />
             </div>
-            <div className="flex justify-between text-[10px] text-zinc-500">
+            <div className="flex justify-between text-[10px] text-[#a8a29e] font-mono">
               <span>-60 dB</span>
               <span>-18 dB</span>
               <span>0 dB</span>
@@ -328,18 +328,18 @@ export function VoiceLabView() {
           </div>
 
           {/* Master Output Volume & Meter */}
-          <div className="space-y-2 pt-2 border-t border-zinc-800">
-            <div className="flex justify-between items-center text-xs">
-              <span className="text-zinc-400 uppercase">MASTER OUTPUT VOL: {outputMuted ? "MUTED" : `${outputVolume}%`}</span>
+          <div className="space-y-3 pt-3 border-t border-[#e7e5e4]">
+            <div className="flex justify-between items-center text-xs font-semibold text-[#777169]">
+              <span className="uppercase">MASTER OUTPUT VOL: {outputMuted ? "MUTED" : `${outputVolume}%`}</span>
               <button
                 onClick={() => setOutputMuted(!outputMuted)}
-                className={`text-xs px-2 py-0.5 border ${
+                className={`text-xs px-2.5 py-1 rounded-full border ${
                   outputMuted
-                    ? "bg-white text-black border-white font-bold"
-                    : "bg-zinc-900 text-zinc-300 border-zinc-700 hover:bg-zinc-800"
+                    ? "bg-[#292524] text-white border-transparent font-bold"
+                    : "bg-[#f0efed] text-[#0c0a09] border-transparent hover:bg-[#e7e5e4]"
                 }`}
               >
-                {outputMuted ? "[UNMUTE AUDIO]" : "[MUTE AUDIO]"}
+                {outputMuted ? "Unmute Audio" : "Mute Audio"}
               </button>
             </div>
             <input
@@ -349,16 +349,16 @@ export function VoiceLabView() {
               value={outputVolume}
               disabled={outputMuted}
               onChange={(e) => setOutputVolume(Number(e.target.value))}
-              className="w-full accent-white bg-zinc-800 h-1 cursor-pointer disabled:opacity-30"
+              className="w-full accent-[#292524] bg-[#f0efed] h-1 cursor-pointer disabled:opacity-30"
             />
             {/* Output Audio Level Meter Bar */}
-            <div className="w-full bg-zinc-900 border border-zinc-800 h-3 p-0.5 flex items-center">
+            <div className="w-full bg-[#f0efed] rounded-full h-3 p-0.5 flex items-center">
               <div
-                className="h-full bg-zinc-200 transition-all duration-75"
+                className="h-full bg-[#292524] rounded-full transition-all duration-75"
                 style={{ width: `${outputLevel}%` }}
               />
             </div>
-            <div className="flex justify-between text-[10px] text-zinc-500">
+            <div className="flex justify-between text-[10px] text-[#a8a29e] font-mono">
               <span>-60 dB</span>
               <span>-18 dB</span>
               <span>0 dB</span>
@@ -368,20 +368,20 @@ export function VoiceLabView() {
       </div>
 
       {/* Section: Piper TTS Voice Preview Synthesizer */}
-      <div className="p-4 bg-zinc-950 border border-zinc-800 space-y-4">
-        <div className="flex justify-between items-center border-b border-zinc-800 pb-2">
-          <span className="text-sm font-bold text-white uppercase">[ PIPER TTS VOICE SYNTHESIZER ]</span>
-          <span className="text-xs text-zinc-400">ENGINE: PIPER NEURAL V1.2</span>
+      <div className="p-6 bg-white border border-[#e7e5e4] rounded-xl space-y-5 shadow-sm">
+        <div className="flex justify-between items-center border-b border-[#e7e5e4] pb-3">
+          <span className="text-xs font-semibold text-[#0c0a09] uppercase tracking-wider">[ Piper TTS Voice Synthesizer ]</span>
+          <span className="text-xs text-[#777169] font-semibold">Engine: Piper Neural v1.2</span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {/* Voice Model Selection */}
-          <div className="space-y-1.5">
-            <label className="text-xs text-zinc-400 uppercase block">VOICE MODEL</label>
+          <div className="space-y-2">
+            <label className="text-xs text-[#777169] uppercase font-semibold block">Voice Model</label>
             <select
               value={selectedVoice}
               onChange={(e) => setSelectedVoice(e.target.value)}
-              className="w-full text-xs bg-zinc-900 border border-zinc-800 text-zinc-100 p-2 focus:outline-none focus:border-zinc-500"
+              className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3 focus:outline-none focus:border-[#292524] transition-all"
             >
               {DEFAULT_PIPER_VOICES.map((v) => (
                 <option key={v.id} value={v.id}>
@@ -392,10 +392,10 @@ export function VoiceLabView() {
           </div>
 
           {/* Speech Rate Slider */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="text-zinc-400 uppercase">SPEED / RATE</span>
-              <span className="text-white">{speechRate.toFixed(2)}x</span>
+          <div className="space-y-2">
+            <div className="flex justify-between text-xs font-semibold text-[#777169]">
+              <span className="uppercase">Speed / Rate</span>
+              <span className="text-[#0c0a09]">{speechRate.toFixed(2)}x</span>
             </div>
             <input
               type="range"
@@ -404,15 +404,15 @@ export function VoiceLabView() {
               step="0.05"
               value={speechRate}
               onChange={(e) => setSpeechRate(parseFloat(e.target.value))}
-              className="w-full accent-white bg-zinc-800 h-1 cursor-pointer"
+              className="w-full accent-[#292524] bg-[#f0efed] h-1 cursor-pointer"
             />
           </div>
 
           {/* Speech Pitch Slider */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between text-xs">
-              <span className="text-zinc-400 uppercase">PITCH / TONE</span>
-              <span className="text-white">{speechPitch.toFixed(2)}</span>
+          <div className="space-y-2">
+            <div className="flex justify-between text-xs font-semibold text-[#777169]">
+              <span className="uppercase">Pitch / Tone</span>
+              <span className="text-[#0c0a09]">{speechPitch.toFixed(2)}</span>
             </div>
             <input
               type="range"
@@ -421,35 +421,35 @@ export function VoiceLabView() {
               step="0.05"
               value={speechPitch}
               onChange={(e) => setSpeechPitch(parseFloat(e.target.value))}
-              className="w-full accent-white bg-zinc-800 h-1 cursor-pointer"
+              className="w-full accent-[#292524] bg-[#f0efed] h-1 cursor-pointer"
             />
           </div>
         </div>
 
         {/* Text Input Prompt for Synthesis */}
-        <div className="space-y-1.5">
-          <label className="text-xs text-zinc-400 uppercase block">SYNTHESIS PROMPT TEXT</label>
+        <div className="space-y-2">
+          <label className="text-xs text-[#777169] uppercase font-semibold block">Synthesis Prompt Text</label>
           <textarea
             rows={3}
             value={ttsText}
             onChange={(e) => setTtsText(e.target.value)}
             placeholder="Type text for Piper TTS preview synthesis..."
-            className="w-full text-xs bg-zinc-900 border border-zinc-800 text-zinc-100 p-2.5 focus:outline-none focus:border-zinc-500 font-mono resize-none"
+            className="w-full text-sm bg-[#fafafa] border border-[#e7e5e4] rounded-lg text-[#0c0a09] p-3.5 focus:outline-none focus:border-[#292524] font-sans resize-none"
           />
         </div>
 
         {/* Action Button & Synthesis Status */}
-        <div className="flex items-center justify-between pt-2">
+        <div className="flex items-center justify-between pt-3">
           <button
             onClick={handleSynthesize}
             disabled={isSynthesizing || !ttsText.trim()}
-            className="px-4 py-2 bg-white text-black text-xs font-bold uppercase hover:bg-zinc-200 transition-colors disabled:opacity-40"
+            className="px-6 py-2.5 bg-[#292524] hover:bg-[#0c0a09] text-white text-xs font-semibold uppercase tracking-wider rounded-full transition-colors disabled:opacity-40"
           >
-            {isSynthesizing ? "[ SYNTHESIZING... ]" : "[ SYNTHESIZE SPEECH ]"}
+            {isSynthesizing ? "Synthesizing..." : "Synthesize Speech"}
           </button>
 
-          <div className="text-xs text-zinc-400">
-            STATUS: <span className="text-white font-bold">{synthStatus}</span>
+          <div className="text-xs text-[#777169] font-semibold">
+            STATUS: <span className="text-[#0c0a09] font-bold uppercase">{synthStatus}</span>
           </div>
         </div>
       </div>

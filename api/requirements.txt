@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+python-multipart
+psutil
+websockets
+httpx[http2]
+piper-tts
+fastembed
+sqlite-vec
+numpy
+croniter

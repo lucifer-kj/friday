@@ -1,0 +1,353 @@
+"use client";
+
+import { useEffect, useRef, useState, useCallback } from "react";
+import { OrbState } from "@/components/OrbVisualizer";
+import { TaskStep } from "@/components/TaskChecklistPanel";
+import { audioTones } from "@/utils/audioTones";
+
+export interface UseFridaySocketReturn {
+  orbState: OrbState;
+  setOrbState: (state: OrbState) => void;
+  isConnected: boolean;
+  messages: { id: string; sender: "user" | "friday"; text: string; timestamp: string }[];
+  activeTask: {
+    taskId: number | string;
+    title: string;
+    steps: TaskStep[];
+    elapsedSeconds: number;
+    isOverrun: boolean;
+  } | null;
+  checkpointInfo: { actionType: string; description: string; onConfirm: () => void; onCancel: () => void } | null;
+  sendTurn: (prompt: string) => void;
+  audioLevel: number;
+}
+
+export function useFridaySocket(): UseFridaySocketReturn {
+  const [orbState, setOrbState] = useState<OrbState>("idle");
+  const [isConnected, setIsConnected] = useState(false);
+  const [audioLevel, setAudioLevel] = useState(0);
+  const [messages, setMessages] = useState<
+    { id: string; sender: "user" | "friday"; text: string; timestamp: string }[]
+  >([]);
+  const [activeTask, setActiveTask] = useState<{
+    taskId: number | string;
+    title: string;
+    steps: TaskStep[];
+    elapsedSeconds: number;
+    isOverrun: boolean;
+  } | null>(null);
+
+  const taskTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const [checkpointInfo, setCheckpointInfo] = useState<{
+    actionType: string;
+    description: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+  } | null>(null);
+
+  const socketRef = useRef<WebSocket | null>(null);
+  const currentReplyRef = useRef<string>("");
+
+  // Audio Playback State
+  const audioContextRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const audioQueueRef = useRef<ArrayBuffer[]>([]);
+  const isPlayingRef = useRef(false);
+  const nextPlayTimeRef = useRef(0);
+  const animationFrameRef = useRef<number>(0);
+
+  // Initialize Audio Context on first interaction
+  const initAudio = () => {
+    if (!audioContextRef.current) {
+      audioContextRef.current = new (window.AudioContext || (window as any).webkitAudioContext)();
+      analyserRef.current = audioContextRef.current.createAnalyser();
+      analyserRef.current.fftSize = 256;
+      analyserRef.current.connect(audioContextRef.current.destination);
+      updateAudioLevel();
+    }
+  };
+
+  const updateAudioLevel = () => {
+    if (analyserRef.current && isPlayingRef.current) {
+      const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
+      analyserRef.current.getByteFrequencyData(dataArray);
+      let sum = 0;
+      for (let i = 0; i < dataArray.length; i++) {
+        sum += dataArray[i];
+      }
+      const average = sum / dataArray.length;
+      // Normalize to 0.0 - 1.0 range (max is 255)
+      setAudioLevel(Math.min(1.0, average / 128.0));
+    } else {
+      setAudioLevel(0);
+    }
+    animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
+  };
+
+  const playNextAudioChunk = async () => {
+    if (!audioContextRef.current || audioQueueRef.current.length === 0) {
+      isPlayingRef.current = false;
+      return;
+    }
+    
+    isPlayingRef.current = true;
+    const arrayBuffer = audioQueueRef.current.shift()!;
+    
+    try {
+      const audioBuffer = await audioContextRef.current.decodeAudioData(arrayBuffer);
+      const source = audioContextRef.current.createBufferSource();
+      source.buffer = audioBuffer;
+      source.connect(analyserRef.current!);
+      
+      const startTime = Math.max(audioContextRef.current.currentTime, nextPlayTimeRef.current);
+      source.start(startTime);
+      nextPlayTimeRef.current = startTime + audioBuffer.duration;
+      
+      source.onended = () => {
+        if (audioContextRef.current && audioContextRef.current.currentTime >= nextPlayTimeRef.current - 0.1) {
+          playNextAudioChunk();
+        }
+      };
+      
+      if (audioQueueRef.current.length > 0) {
+        playNextAudioChunk();
+      }
+      
+    } catch (err) {
+      console.error("[Friday Audio] Failed to decode audio chunk:", err);
+      playNextAudioChunk();
+    }
+  };
+
+  useEffect(() => {
+    const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
+    const host = window.location.host;
+    const wsUrl = `${protocol}//${host}/ws`;
+
+    console.log("[Friday WS] Connecting to:", wsUrl);
+    const ws = new WebSocket(wsUrl);
+    socketRef.current = ws;
+
+    ws.onopen = () => {
+      console.log("[Friday WS] Connected successfully.");
+      setIsConnected(true);
+    };
+
+    ws.onclose = () => {
+      console.log("[Friday WS] Connection closed.");
+      setIsConnected(false);
+      setOrbState("idle");
+    };
+
+    ws.onerror = (err) => {
+      console.warn("[Friday WS] Error:", err);
+      setIsConnected(false);
+    };
+
+    ws.onmessage = async (event) => {
+      // Handle Binary Audio Blobs
+      if (event.data instanceof Blob) {
+         setOrbState("talking");
+         initAudio();
+         try {
+            const arrayBuffer = await event.data.arrayBuffer();
+            audioQueueRef.current.push(arrayBuffer);
+            if (!isPlayingRef.current) {
+               nextPlayTimeRef.current = audioContextRef.current?.currentTime || 0;
+               playNextAudioChunk();
+            }
+         } catch (err) {
+            console.error("[Friday Audio] Failed to read blob array buffer:", err);
+         }
+         return;
+      }
+
+      // Handle JSON text payloads
+      try {
+        const msg = JSON.parse(event.data);
+        console.log("[Friday WS Msg]", msg.type, msg);
+
+        if (msg.type === "ack") {
+          setOrbState("processing");
+          audioTones.playProcessingStart();
+          currentReplyRef.current = msg.text || "";
+        } else if (msg.type === "token") {
+          setOrbState("talking");
+          currentReplyRef.current += msg.text;
+          // Update live message text
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last && last.sender === "friday") {
+              return [...prev.slice(0, -1), { ...last, text: currentReplyRef.current }];
+            } else {
+              return [
+                ...prev,
+                {
+                  id: Date.now().toString(),
+                  sender: "friday",
+                  text: currentReplyRef.current,
+                  timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                },
+              ];
+            }
+          });
+        } else if (msg.type === "audio") {
+          setOrbState("talking");
+          initAudio();
+          if (msg.audio) {
+            audioQueueRef.current.push(msg.audio);
+            if (!isPlayingRef.current) {
+              nextPlayTimeRef.current = audioContextRef.current?.currentTime || 0;
+              playNextAudioChunk();
+            }
+          }
+        } else if (msg.type === "task_created") {
+          if (taskTimerRef.current) clearInterval(taskTimerRef.current);
+          const initialSteps: TaskStep[] = msg.checklist || [
+            { step_id: 1, title: "Analyze Requirements", status: "completed" },
+            { step_id: 2, title: "Perform Background Execution", status: "in_progress" },
+            { step_id: 3, title: "Synthesize Results", status: "pending" },
+          ];
+          setActiveTask({
+            taskId: msg.task_id || Date.now(),
+            title: msg.title || "Background Task",
+            steps: initialSteps,
+            elapsedSeconds: 0,
+            isOverrun: false,
+          });
+
+          taskTimerRef.current = setInterval(() => {
+            setActiveTask((prev) => {
+              if (!prev) return null;
+              const nextSec = prev.elapsedSeconds + 1;
+              return {
+                ...prev,
+                elapsedSeconds: nextSec,
+                isOverrun: nextSec >= 10,
+              };
+            });
+          }, 1000);
+        } else if (msg.type === "task_status") {
+          if (msg.checklist) {
+            setActiveTask((prev) => (prev ? { ...prev, steps: msg.checklist } : null));
+          }
+        } else if (msg.type === "checkpoint") {
+          setOrbState("awaiting_confirmation");
+          setCheckpointInfo({
+            actionType: msg.action_type || "external_irreversible",
+            description: msg.description || "Action requires checkpoint approval before sending.",
+            onConfirm: () => {
+              ws.send(JSON.stringify({ type: "checkpoint_response", action: "confirm" }));
+              setCheckpointInfo(null);
+              setOrbState("processing");
+            },
+            onCancel: () => {
+              ws.send(JSON.stringify({ type: "checkpoint_response", action: "cancel" }));
+              setCheckpointInfo(null);
+              setOrbState("idle");
+            },
+          });
+        } else if (msg.type === "end") {
+          // If we have queued audio, wait for it to finish before returning to idle
+          if (audioQueueRef.current.length === 0 && !isPlayingRef.current) {
+             setOrbState("idle");
+             audioTones.playCompletionChime();
+          }
+          if (taskTimerRef.current) clearInterval(taskTimerRef.current);
+        } else if (msg.type === "error") {
+          setOrbState("idle");
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: Date.now().toString(),
+              sender: "friday",
+              text: `[Error] ${msg.message || "An engine error occurred."}`,
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            },
+          ]);
+        }
+      } catch (err) {
+        // Raw text token handling
+        currentReplyRef.current += event.data;
+      }
+    };
+
+    return () => {
+      ws.close();
+      if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
+      if (audioContextRef.current) audioContextRef.current.close();
+    };
+  }, []);
+
+  const sendTurn = useCallback(
+    (prompt: string) => {
+      if (!prompt.trim()) return;
+
+      initAudio(); // Required to unlock Web Audio API on user gesture
+
+      // Add User Message to thread
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: Date.now().toString(),
+          sender: "user",
+          text: prompt,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+
+      currentReplyRef.current = "";
+      setOrbState("processing");
+
+      if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+        socketRef.current.send(JSON.stringify({ prompt }));
+      } else {
+        // Fallback REST call if WS disconnected
+        fetch("/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt }),
+        })
+          .then((r) => r.json())
+          .then((data) => {
+            setOrbState("idle");
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: (Date.now() + 1).toString(),
+                sender: "friday",
+                text: data.reply || data.ack || "Request processed.",
+                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              },
+            ]);
+          })
+          .catch(() => setOrbState("idle"));
+      }
+    },
+    []
+  );
+
+  // Auto transition to idle after audio finishes
+  useEffect(() => {
+     if (orbState === 'talking' && !isPlayingRef.current && audioQueueRef.current.length === 0) {
+        const checkEnd = setInterval(() => {
+           if (!isPlayingRef.current && audioQueueRef.current.length === 0) {
+              setOrbState("idle");
+              clearInterval(checkEnd);
+           }
+        }, 1000);
+        return () => clearInterval(checkEnd);
+     }
+  }, [orbState]);
+
+  return {
+    orbState,
+    setOrbState,
+    isConnected,
+    messages,
+    activeTask,
+    checkpointInfo,
+    sendTurn,
+    audioLevel,
+  };
+}

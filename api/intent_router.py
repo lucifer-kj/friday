@@ -1,0 +1,178 @@
+import re
+import time
+import logging
+
+logger = logging.getLogger(__name__)
+
+COMPLEX_KEYWORDS: frozenset[str] = frozenset([
+    "calculate", "compound interest", "integral", "derivative", "equation",
+    "write a python", "debug this", "step by step", "complex analysis",
+    "detailed explanation", "deep think", "solve this", "math problem"
+])
+
+WEB_SEARCH_KEYWORDS: frozenset[str] = frozenset([
+    "who won", "world cup", "winner", "championship", "latest news", "weather",
+    "current price", "stock price", "score", "who is current", "what happened",
+    "this year", "this month", "today", "recent", "release date", "when is",
+    "search for", "look up", "find out", "election", "presidential", "super bowl",
+    "oscar", "grammy", "nobel prize", "search on", "search", "google", "look for",
+    "places to visit", "places", "visit", "recommend", "recommendations", "attractions",
+    "shillong", "trip", "tourist", "travel", "where to go", "what to see", "top 10",
+    "best places", "tell me", "what are", "give me", "list", "where is", "can you find",
+    "restaurant", "restaurants", "good restaurants", "nearby", "deals", "dining"
+])
+
+
+def should_web_search(prompt: str) -> bool:
+    lower = prompt.strip().lower()
+    
+    # Exclude common greetings from web search triggers
+    greetings = ["good morning", "good evening", "good afternoon", "good day", "hello friday", "hi friday"]
+    if any(g in lower for g in greetings) and not any(k in lower for k in ["restaurant", "deal", "place to", "search", "lookup", "news", "weather"]):
+        return False
+        
+    for kw in WEB_SEARCH_KEYWORDS:
+        if kw in lower:
+            return True
+    return False
+
+
+_RE_CODE_INTENT = re.compile(
+    r'\b(write\s+a?\s*python|python|javascript|typescript|html|css|sql|bash|shell|script|function|code|debug|refactor|class|algorithm|implement|api)\b',
+    re.IGNORECASE
+)
+
+
+def should_use_groq(prompt: str) -> bool:
+    """
+    Determines whether a prompt requires Groq 70B cloud inference
+    (e.g., complex code generation, long prompts, or heavy math/reasoning).
+    """
+    if len(prompt) > 150:
+        return True
+
+    if _RE_CODE_INTENT.search(prompt):
+        return True
+    
+    lower = prompt.lower()
+    for kw in COMPLEX_KEYWORDS:
+        if kw in lower:
+            return True
+            
+    return False
+
+
+# Pre-compiled regular expressions for sub-millisecond classification (< 1ms)
+_RE_SEND_ACTION = re.compile(
+    r'\b(send|sending|sent|transmit|transmitting|dispatched|dispatch|dispatching|forward|forwarding|deliver|delivering|ship|shipping|shoot\s+over|get\s+.*out\s+to)\b',
+    re.IGNORECASE
+)
+_RE_EMAIL_ACTION = re.compile(
+    r'\b(send\s+.*email|email\s+(to|nabil|client|user|them|him|her)\b|invoice\s+email|draft\s+.*email|send\s+an?\s+email|forward\s+.*email|mail\s+to|shoot\s+over\s+.*email)\b',
+    re.IGNORECASE
+)
+_RE_FINANCIAL_DESTRUCTIVE = re.compile(
+    r'\b(pay|payment|spend|delete|remove|destroy|wipe|wipe\s+out|purge|erase|drop|clear|trash|scrub|disburse|transfer)\b',
+    re.IGNORECASE
+)
+_RE_CRON_SCHEDULE = re.compile(
+    r'\b(schedule\s+to|remind|cron|every\s+(monday|tuesday|wednesday|thursday|friday|saturday|sunday|day|week|month))\b',
+    re.IGNORECASE
+)
+_RE_INVOICE_ACTION = re.compile(r'\b(invoice|invoices)\b', re.IGNORECASE)
+
+_RE_BULK_QUERY = re.compile(r'\b(all\s+(my\s+)?clients|all\s+invoices|draft\s+reminders|overdue(\s+by)?)\b', re.IGNORECASE)
+_RE_WEB_RESEARCH = re.compile(r'\b(best\s+current\s+rate|business\s+loan|summarize\s+the\s+requirements|compare\s+rates)\b', re.IGNORECASE)
+_RE_DOC_COMPARISON = re.compile(r'\b(contract\s+pdf|read\s+this\s+contract|compared\s+to(\s+our\s+usual)?|compare\s+.*terms)\b', re.IGNORECASE)
+_RE_MULTI_STEP = re.compile(r'\b(research\s+and\s+summarize|multi-step|sequence|multi-source|multi-document)\b', re.IGNORECASE)
+
+
+def classify_execution_mode(prompt: str) -> dict:
+    """
+    Classifies prompt execution mode into 'single_shot' or 'plan_mode'.
+    Executes in < 1 millisecond on local CPU without external API calls.
+    
+    Returns:
+        {
+            "mode": "single_shot" | "plan_mode",
+            "reason": str,
+            "estimated_steps": int,
+            "is_irreversible": bool
+        }
+    """
+    t0 = time.perf_counter()
+    lower_prompt = prompt.strip().lower()
+
+    # Rule 1: Check external / irreversible side-effects
+    is_irreversible = False
+    irreversible_reasons = []
+
+    if _RE_SEND_ACTION.search(lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("send action")
+    if _RE_EMAIL_ACTION.search(lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("email side-effect")
+    if _RE_INVOICE_ACTION.search(lower_prompt) and not re.search(r'\b(what|check|view|show|list|status|where)\b.*invoice', lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("invoice action")
+    if _RE_FINANCIAL_DESTRUCTIVE.search(lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("financial/destructive action")
+    if _RE_CRON_SCHEDULE.search(lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("cron/schedule registration")
+
+    if is_irreversible:
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+        return {
+            "mode": "plan_mode",
+            "reason": f"Action touches external/irreversible side-effects ({', '.join(irreversible_reasons)})",
+            "estimated_steps": 4 if "send" in lower_prompt else 3,
+            "is_irreversible": True
+        }
+
+    # Rule 2: Check 3+ step tasks (bulk queries, web research + synthesis, doc comparison)
+    multi_step_matches = []
+    if _RE_BULK_QUERY.search(lower_prompt):
+        multi_step_matches.append("bulk queries across clients / overdue draft reminders")
+    if _RE_WEB_RESEARCH.search(lower_prompt):
+        multi_step_matches.append("multi-source web research + synthesis")
+    if _RE_DOC_COMPARISON.search(lower_prompt):
+        multi_step_matches.append("multi-document comparison")
+    if _RE_MULTI_STEP.search(lower_prompt):
+        multi_step_matches.append("multi-step workflow")
+
+    if multi_step_matches:
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+        return {
+            "mode": "plan_mode",
+            "reason": f"Task requires 3+ steps ({', '.join(multi_step_matches)})",
+            "estimated_steps": 3,
+            "is_irreversible": False
+        }
+
+    # Rule 3: Single-shot for 1 data source read-only queries
+    elapsed_ms = (time.perf_counter() - t0) * 1000
+    logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+    return {
+        "mode": "single_shot",
+        "reason": "One data source, read-only query",
+        "estimated_steps": 1,
+        "is_irreversible": False
+    }
+
+
+_RE_STATUS_QUERY = re.compile(
+    r'\b(where are we|status of|task status|check status|what is the status|progress on|progress of|how is .* task|state of .* task)\b',
+    re.IGNORECASE
+)
+
+
+def is_status_query(prompt: str) -> bool:
+    """Check if the prompt is asking for the status of an ongoing or completed task."""
+    return bool(_RE_STATUS_QUERY.search(prompt))
+
+

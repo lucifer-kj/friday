@@ -1,0 +1,364 @@
+"use client";
+
+import React, { useState, useRef, useEffect, useCallback } from "react";
+import { Mic, Paperclip, Type, Send, X, FileText, FileCode } from "lucide-react";
+import { audioTones } from "@/utils/audioTones";
+export interface StagedFile {
+  id: string;
+  file: File;
+  name: string;
+  size: number;
+  type: string;
+  previewUrl?: string;
+  textData?: string;
+}
+
+export interface OrbInputWidgetProps {
+  onSendMessage: (payload: {
+    text: string;
+    attachments: StagedFile[];
+    isLongContent: boolean;
+    combinedPrompt: string;
+  }) => void;
+  disabled?: boolean;
+}
+
+export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidgetProps) {
+  const [isHovered, setIsHovered] = useState(false);
+  const [showTextInput, setShowTextInput] = useState(false);
+  const [text, setText] = useState("");
+  const [attachments, setAttachments] = useState<StagedFile[]>([]);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingDuration, setRecordingDuration] = useState(0);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const timerRef = useRef<NodeJS.Timeout | null>(null);
+  const widgetRef = useRef<HTMLDivElement>(null);
+
+  const isLongContent = text.length > 300 || text.includes("\n\n");
+
+  // Handle Spacebar PTT
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (
+        e.code === "Space" &&
+        !isRecording &&
+        document.activeElement?.tagName !== "INPUT" &&
+        document.activeElement?.tagName !== "TEXTAREA" &&
+        !showTextInput
+      ) {
+        e.preventDefault();
+        startVoiceRecording();
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space" && isRecording) {
+        e.preventDefault();
+        stopVoiceRecording();
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+    };
+  }, [isRecording, showTextInput]);
+
+  // Click outside to close text input
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (widgetRef.current && !widgetRef.current.contains(e.target as Node)) {
+        if (!text && attachments.length === 0) {
+          setShowTextInput(false);
+        }
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [text, attachments]);
+
+  const processFiles = useCallback((files: FileList | File[]) => {
+    const newAttachments: StagedFile[] = [];
+    Array.from(files).forEach((file) => {
+      const id = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
+      const staged: StagedFile = {
+        id,
+        file,
+        name: file.name,
+        size: file.size,
+        type: file.type,
+      };
+
+      if (file.type.startsWith("image/")) {
+        staged.previewUrl = URL.createObjectURL(file);
+      } else if (
+        file.type === "text/plain" ||
+        file.name.endsWith(".json") ||
+        file.name.endsWith(".md") ||
+        file.name.endsWith(".csv")
+      ) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          staged.textData = e.target?.result as string;
+        };
+        reader.readAsText(file);
+      }
+      newAttachments.push(staged);
+    });
+
+    setAttachments((prev) => [...prev, ...newAttachments]);
+    setShowTextInput(true); // Open panel to show attachments
+  }, []);
+
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (e.clipboardData.files && e.clipboardData.files.length > 0) {
+      e.preventDefault();
+      processFiles(e.clipboardData.files);
+    }
+  };
+
+  const removeAttachment = (id: string) => {
+    setAttachments((prev) => prev.filter((a) => a.id !== id));
+  };
+
+  const startVoiceRecording = async () => {
+    try {
+      audioTones.playPttStart();
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      audioChunksRef.current = [];
+      const recorder = new MediaRecorder(stream);
+      mediaRecorderRef.current = recorder;
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      recorder.start(100);
+      setIsRecording(true);
+      setRecordingDuration(0);
+
+      timerRef.current = setInterval(() => {
+        setRecordingDuration((prev) => prev + 1);
+      }, 1000);
+
+      // Web Speech API fallback
+      const SpeechRecognition =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+      if (SpeechRecognition) {
+        const recognition = new SpeechRecognition();
+        recognition.continuous = true;
+        recognition.interimResults = true;
+        recognition.onresult = (event: any) => {
+          let transcript = "";
+          for (let i = event.resultIndex; i < event.results.length; i++) {
+            transcript += event.results[i][0].transcript;
+          }
+          if (transcript) {
+            setText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+            setShowTextInput(true); // Auto open to show live text
+          }
+        };
+        recognition.start();
+        (recorder as any)._speechRec = recognition;
+      }
+    } catch (err) {
+      console.warn("Microphone access unavailable:", err);
+    }
+  };
+
+  const stopVoiceRecording = () => {
+    if (mediaRecorderRef.current && isRecording) {
+      audioTones.playPttRelease();
+      const rec = mediaRecorderRef.current as any;
+      if (rec._speechRec) {
+        try {
+          rec._speechRec.stop();
+        } catch {}
+      }
+      mediaRecorderRef.current.stop();
+      mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
+      setIsRecording(false);
+      if (timerRef.current) clearInterval(timerRef.current);
+
+      // We auto-send if there's text/voice captured, or wait for user to click send?
+      // Since it's a visual assistant, auto-submit after releasing is good.
+      if (text.trim() || attachments.length > 0) {
+          // Delay just slightly so speech recog finishes
+          setTimeout(() => {
+            handleSubmit(undefined, true);
+          }, 300);
+      }
+    }
+  };
+
+  const handleSubmit = (e?: React.FormEvent, forceSubmit?: boolean) => {
+    if (e) e.preventDefault();
+    if (!text.trim() && attachments.length === 0) return;
+
+    let combinedPrompt = text.trim();
+
+    if (attachments.length > 0) {
+      const fileSummaries = attachments
+        .map((att, idx) => {
+          let snippet = `[Attachment #${idx + 1}: ${att.name} (${(att.size / 1024).toFixed(
+            1
+          )} KB, type: ${att.type})]`;
+          if (att.textData) {
+            snippet += `\nFile Content:\n${att.textData}`;
+          }
+          return snippet;
+        })
+        .join("\n\n");
+
+      combinedPrompt = `[STAGED ATTACHMENTS & REFERENCE MATERIAL]\n${fileSummaries}\n\n[USER INSTRUCTION]\n${
+        text.trim() || "Analyze attached reference material."
+      }`;
+    }
+
+    onSendMessage({
+      text: text.trim(),
+      attachments,
+      isLongContent,
+      combinedPrompt,
+    });
+
+    setText("");
+    setAttachments([]);
+    setShowTextInput(false);
+  };
+
+  const handleKeyDownTextarea = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSubmit();
+    }
+  };
+
+  // Planets styling and positioning calculation
+  const planetClasses =
+    "absolute flex items-center justify-center w-10 h-10 rounded-full bg-zinc-900 border border-zinc-700/80 text-zinc-300 shadow-xl transition-all duration-500 hover:bg-zinc-800 hover:text-white hover:scale-110 z-10 cursor-pointer";
+
+  // When hovered, planets expand outwards
+  const textPlanetStyle = isHovered
+    ? { transform: "translate(60px, -40px) scale(1)", opacity: 1 }
+    : { transform: "translate(0px, 0px) scale(0.5)", opacity: 0, pointerEvents: "none" as const };
+
+  const micPlanetStyle = isHovered
+    ? { transform: "translate(80px, 10px) scale(1)", opacity: 1 }
+    : { transform: "translate(0px, 0px) scale(0.5)", opacity: 0, pointerEvents: "none" as const };
+
+  const filePlanetStyle = isHovered
+    ? { transform: "translate(30px, -70px) scale(1)", opacity: 1 }
+    : { transform: "translate(0px, 0px) scale(0.5)", opacity: 0, pointerEvents: "none" as const };
+
+  return (
+    <div
+      ref={widgetRef}
+      className="fixed bottom-8 left-8 z-[50]"
+      onMouseEnter={() => setIsHovered(true)}
+      onMouseLeave={() => setIsHovered(false)}
+    >
+      {/* Expanded Text/File Input Panel */}
+      <div
+        className={`absolute bottom-full left-0 mb-4 bg-zinc-950/90 backdrop-blur-xl border border-zinc-800/80 rounded-2xl shadow-2xl transition-all duration-300 overflow-hidden ${
+          showTextInput ? "w-80 opacity-100 translate-y-0" : "w-0 opacity-0 translate-y-4 pointer-events-none"
+        }`}
+      >
+        <div className="p-3">
+          {attachments.length > 0 && (
+            <div className="flex items-center gap-2 mb-3 pb-3 border-b border-zinc-800/80 overflow-x-auto">
+              {attachments.map((att) => (
+                <div
+                  key={att.id}
+                  className="flex items-center gap-2 px-2 py-1 bg-zinc-900 rounded-lg text-[10px] text-zinc-300 border border-zinc-800 whitespace-nowrap"
+                >
+                  {att.type.includes("pdf") ? (
+                    <FileText className="w-3 h-3 text-red-400" />
+                  ) : (
+                    <FileCode className="w-3 h-3 text-cyan-400" />
+                  )}
+                  <span className="max-w-[60px] truncate">{att.name}</span>
+                  <button onClick={() => removeAttachment(att.id)} className="hover:text-white">
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <div className="relative">
+            <textarea
+              autoFocus={showTextInput}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={handleKeyDownTextarea}
+              onPaste={handlePaste}
+              placeholder="Type a prompt or attach files..."
+              className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none resize-none min-h-[60px]"
+            />
+            <div className="flex justify-end pt-2">
+              <button
+                onClick={(e) => handleSubmit(e)}
+                disabled={disabled || (!text.trim() && attachments.length === 0)}
+                className="p-2 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 hover:bg-amber-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                <Send className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Solar System Core */}
+      <div className="relative w-14 h-14">
+        {/* The Sun (Main small orb) */}
+        <div 
+          className="absolute inset-0 rounded-full bg-gradient-to-br from-[#1d4ed8] to-[#0f172a] shadow-[0_0_30px_rgba(29,78,216,0.3)] z-20 flex items-center justify-center cursor-pointer hover:shadow-[0_0_40px_rgba(29,78,216,0.5)] transition-shadow duration-300"
+          onClick={() => setShowTextInput(!showTextInput)}
+        >
+          <div className="w-8 h-8 rounded-full bg-gradient-to-tl from-[#3b82f6]/40 to-transparent blur-sm" />
+          {isRecording && (
+            <div className="absolute inset-0 rounded-full border-2 border-red-500 animate-ping opacity-50" />
+          )}
+        </div>
+
+        {/* Orbiting Planets */}
+        
+        {/* Planet 1: Text Input */}
+        <div style={textPlanetStyle} className={planetClasses} onClick={() => setShowTextInput(!showTextInput)}>
+          <Type className="w-4 h-4" />
+        </div>
+
+        {/* Planet 2: File Upload */}
+        <div style={filePlanetStyle} className={planetClasses} onClick={() => fileInputRef.current?.click()}>
+          <Paperclip className="w-4 h-4" />
+          <input
+            type="file"
+            ref={fileInputRef}
+            onChange={(e) => e.target.files && processFiles(e.target.files)}
+            multiple
+            className="hidden"
+          />
+        </div>
+
+        {/* Planet 3: Voice PTT */}
+        <div
+          style={micPlanetStyle}
+          className={`${planetClasses} ${isRecording ? "bg-red-500 text-white border-red-400" : ""}`}
+          onMouseDown={startVoiceRecording}
+          onMouseUp={stopVoiceRecording}
+          onTouchStart={startVoiceRecording}
+          onTouchEnd={stopVoiceRecording}
+        >
+          <Mic className={`w-4 h-4 ${isRecording ? "animate-pulse" : ""}`} />
+        </div>
+      </div>
+    </div>
+  );
+}

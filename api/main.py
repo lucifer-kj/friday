@@ -1,0 +1,651 @@
+import os
+import sys
+import time
+import asyncio
+import json
+import logging
+import tempfile
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+try:
+    import psutil
+except ImportError:
+    psutil = None
+
+from contextlib import asynccontextmanager
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+import memory
+import stream_engine
+import intent_router
+import llama_server_manager
+import n8n_bridge
+import greeting_cache
+import speech_cleaner
+import identity_manager
+import identity_interceptor
+import checkpoint_rules
+import ack_layer
+from typing import Optional, Any
+import tool_registry
+import tool_executor
+import scheduler
+
+# Configure logging
+logging.basicConfig(
+    level=os.environ.get("LOG_LEVEL", "INFO").upper(),
+    format="%(asctime)s [%(name)s] %(levelname)s: %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
+)
+logger = logging.getLogger("friday")
+
+HOME = os.path.expanduser("~")
+CLIENT_OUT_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "client-next", "out"))
+CLIENT_HTML = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "client", "index.html"))
+
+START_TIME = time.time()
+LOG_HISTORY: list[str] = []
+
+
+def log_info(msg: str) -> None:
+    timestamp = time.strftime("%Y-%m-%d %H:%M:%S")
+    entry = f"[{timestamp}] {msg}"
+    logger.info(msg)
+    LOG_HISTORY.append(entry)
+    if len(LOG_HISTORY) > 300:
+        LOG_HISTORY.pop(0)
+
+
+class ChatRequest(BaseModel):
+    prompt: str
+
+
+class TaskCreate(BaseModel):
+    title: str
+    priority: int = 1
+    due_date: str = None
+
+
+class ToolExecuteRequest(BaseModel):
+    tool_name: str
+    arguments: dict = {}
+    triggered_by: str = "user"
+
+
+class CronJobCreate(BaseModel):
+    name: str
+    schedule: str
+    tool_name: str
+    input_json: Optional[Any] = None
+
+
+# --- Lifespan context manager (replaces deprecated @app.on_event) ---
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Startup: init DB + launch scheduler + launch llama-server + pre-load Piper TTS. Shutdown: stop scheduler + stop llama-server."""
+    memory.init_db()
+    scheduler.start()
+    llama_proc = None
+    try:
+        llama_proc = await llama_server_manager.lifespan_startup()
+    except Exception as e:
+        log_info(f"Failed to start llama-server daemon: {e}")
+    app.state.llama_proc = llama_proc
+    # Pre-load Piper TTS model so first request isn't delayed by ONNX cold-start
+    log_info("Pre-loading Piper TTS voice model...")
+    stream_engine.get_piper_voice()
+    # Load stored User Identity facts from DB into RAM
+    identity_manager.load_user_identity_from_db()
+    log_info("Friday Engine Started. System Initialized.")
+    yield
+    # Shutdown
+    await scheduler.stop()
+    if llama_proc:
+        llama_server_manager.lifespan_shutdown(llama_proc)
+
+
+app = FastAPI(title="Friday Engine API", lifespan=lifespan)
+
+from fastapi.staticfiles import StaticFiles
+if os.path.exists(os.path.join(CLIENT_OUT_DIR, "_next")):
+    app.mount("/_next", StaticFiles(directory=os.path.join(CLIENT_OUT_DIR, "_next")), name="next_static")
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+    expose_headers=["X-Friday-Reply", "X-Friday-Memory"],
+)
+
+
+# --- Health & Status ---
+
+@app.get("/health")
+async def health():
+    return {"status": "ok"}
+
+
+@app.get("/favicon.ico")
+async def get_favicon():
+    favicon_path = os.path.join(CLIENT_OUT_DIR, "favicon.ico") if os.path.exists(CLIENT_OUT_DIR) else os.path.join(os.path.dirname(__file__), "favicon.ico")
+    if os.path.exists(favicon_path):
+        return FileResponse(favicon_path, media_type="image/x-icon")
+    return Response(content=b"", media_type="image/x-icon")
+
+
+@app.get("/")
+async def get_client():
+    next_index = os.path.join(CLIENT_OUT_DIR, "index.html")
+    if os.path.exists(next_index):
+        return FileResponse(next_index, media_type="text/html")
+    elif os.path.exists(CLIENT_HTML):
+        return FileResponse(CLIENT_HTML, media_type="text/html")
+    return HTMLResponse("<h2>Friday Engine API Running</h2>")
+
+
+@app.get("/status")
+async def get_status():
+    uptime = time.time() - START_TIME
+    ram_info = {
+        "total_mb": None, "available_mb": None,
+        "used_mb": None, "percent": None
+    }
+    if psutil:
+        vm = psutil.virtual_memory()
+        ram_info = {
+            "total_mb": round(vm.total / (1024 * 1024), 2),
+            "available_mb": round(vm.available / (1024 * 1024), 2),
+            "used_mb": round(vm.used / (1024 * 1024), 2),
+            "percent": vm.percent,
+        }
+
+    # Check llama-server health
+    llama_healthy = False
+    try:
+        import httpx
+        async with httpx.AsyncClient(timeout=2.0) as client:
+            r = await client.get(f"{llama_server_manager.LLAMA_URL}/health")
+            llama_healthy = r.status_code == 200
+    except Exception:
+        pass
+
+    return {
+        "status": "online",
+        "uptime": round(uptime, 2),
+        "ram": ram_info,
+        "models": {
+            "qwen": llama_healthy,
+            "piper": stream_engine.get_piper_voice() is not None,
+        },
+    }
+
+
+@app.get("/logs")
+async def get_logs():
+    return {"logs": LOG_HISTORY}
+
+
+# --- Memory & Tasks ---
+
+@app.get("/memory")
+async def get_memory():
+    return {
+        "notes": memory.get_recent_memories(limit=50),
+        "conversations": memory.get_recent_conversations(limit=50),
+    }
+
+
+@app.get("/tasks")
+async def get_tasks():
+    return {"tasks": memory.get_active_tasks()}
+
+
+@app.post("/tasks")
+async def create_task(payload: TaskCreate):
+    if not payload.title or not payload.title.strip():
+        raise HTTPException(status_code=400, detail="Task title cannot be empty.")
+    task_id = memory.add_task(
+        title=payload.title.strip(),
+        priority=payload.priority,
+        due_date=payload.due_date,
+    )
+    log_info(f"Task created: #{task_id} - '{payload.title}'")
+
+    task_payload = n8n_bridge.format_task_payload({
+        "id": task_id,
+        "title": payload.title.strip(),
+        "priority": payload.priority,
+        "due_date": payload.due_date,
+        "status": "pending",
+    })
+    n8n_bridge.fire_n8n_webhook(task_payload)
+
+    return {"status": "success", "task_id": task_id}
+
+
+@app.post("/tasks/{id}/complete")
+async def complete_task_endpoint(id: int):
+    memory.complete_task(id)
+    log_info(f"Task completed: #{id}")
+    return {"status": "completed", "task_id": id}
+
+
+# --- Tools & Execution ---
+
+@app.get("/tools")
+async def get_tools():
+    reg = tool_registry.get_registry()
+    return {"tools": reg.list_tools()}
+
+
+@app.post("/tools/execute")
+async def execute_tool_endpoint(payload: ToolExecuteRequest):
+    res = await tool_executor.execute_tool(
+        tool_name=payload.tool_name,
+        input_args=payload.arguments,
+        triggered_by=payload.triggered_by
+    )
+    return res
+
+
+# --- Cron / Task Scheduler ---
+
+@app.get("/cron")
+async def list_cron():
+    return scheduler.list_cron_jobs()
+
+
+@app.post("/cron")
+async def create_cron(job: CronJobCreate):
+    try:
+        new_job = scheduler.create_cron_job(
+            name=job.name,
+            schedule=job.schedule,
+            tool_name=job.tool_name,
+            input_json=job.input_json
+        )
+        return new_job
+    except ValueError as ve:
+        raise HTTPException(status_code=400, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Failed to create cron job: {e}")
+
+
+@app.delete("/cron/{id}")
+async def delete_cron(id: int):
+    success = scheduler.delete_cron_job(id)
+    if not success:
+        raise HTTPException(status_code=404, detail=f"Cron job {id} not found")
+    return {"status": "deleted", "id": id}
+
+
+# --- Chat (REST fallback — no disk I/O) ---
+
+@app.post("/chat")
+async def chat(payload: ChatRequest):
+    prompt_text = payload.prompt.strip()
+    if not prompt_text:
+        raise HTTPException(status_code=400, detail="Prompt text cannot be empty.")
+
+    log_info(f"Chat Prompt Received: '{prompt_text}'")
+
+    # Check if prompt is asking for status of a task
+    if intent_router.is_status_query(prompt_text):
+        task_status = memory.get_task_status_by_query(prompt_text)
+        if task_status:
+            log_info(f"[Task Status Query Hit] Task #{task_status['task_id']}")
+            reply_text = f"Task #{task_status['task_id']}: '{task_status['title']}' (Status: {task_status['status']})\nChecklist:\n"
+            for step in task_status.get("checklist", []):
+                reply_text += f"- Step {step.get('step_id')}: {step.get('title')} [{step.get('status')}]\n"
+            
+            reply_text = reply_text.strip()
+            asyncio.create_task(memory.background_memory_maintenance(prompt_text, reply_text))
+            
+            return {
+                "reply": reply_text,
+                "task_id": task_status["task_id"],
+                "status": task_status["status"],
+                "checklist": task_status["checklist"],
+                "current_step_id": task_status.get("current_step_id"),
+                "task": task_status,
+                "recalled_memories": []
+            }
+
+    # Intent Router classification logging
+    classification = intent_router.classify_execution_mode(prompt_text)
+    log_info(
+        f"[Router Classification] mode={classification['mode']} | "
+        f"reason='{classification['reason']}' | steps={classification['estimated_steps']} | "
+        f"irreversible={classification['is_irreversible']}"
+    )
+
+    if classification["mode"] == "plan_mode":
+        steps = stream_engine.generate_plan_steps(prompt_text)
+        action_type = "external_irreversible" if classification.get("is_irreversible") else "read_only_internal"
+        eval_res = checkpoint_rules.evaluate_checkpoint_rules(prompt_text, action_type=action_type)
+        checkpoint_json_str = json.dumps(eval_res) if eval_res.get("requires_checkpoint") else None
+        
+        # Immediate Ack Selection
+        has_web = intent_router.should_web_search(prompt_text)
+        is_bulk = "bulk" in prompt_text.lower() or "clients" in prompt_text.lower()
+        tier = ack_layer.estimate_duration_tier(steps=steps, has_web_search=has_web, is_bulk=is_bulk, prompt=prompt_text)
+        entity_name = ack_layer.extract_entity_name(prompt_text)
+        ack_phrase = ack_layer.select_ack(tier=tier, entity_name=entity_name)
+        log_info(f"[Ack Layer] Plan-mode instant ack selected (tier={tier}, entity={entity_name}): '{ack_phrase}'")
+
+        task_info = memory.create_plan_task(title=prompt_text, steps=steps, checkpoint_json=checkpoint_json_str)
+        task_id = task_info["task_id"]
+        log_info(f"[Plan Mode Task Created] Task #{task_id}: '{prompt_text}' | Checkpoint: {eval_res}")
+        
+        # Execute steps asynchronously on server side
+        asyncio.create_task(stream_engine.execute_plan_task_async(task_id, task_info["checklist"], prompt=prompt_text, tier=tier))
+        
+        if eval_res.get("requires_checkpoint"):
+            reply_text = f"{ack_phrase} Task #{task_id} created for '{prompt_text}'. Checkpoint: {eval_res['checkpoint_text']}"
+        else:
+            reply_text = f"{ack_phrase} Task #{task_id} created for '{prompt_text}'. Starting execution."
+            
+        asyncio.create_task(memory.background_memory_maintenance(prompt_text, reply_text))
+        
+        return {
+            "ack": ack_phrase,
+            "ack_tier": tier,
+            "reply": reply_text,
+            "task_id": task_id,
+            "status": task_info["status"],
+            "checklist": task_info["checklist"],
+            "current_step_id": task_info.get("current_step_id"),
+            "checkpoint": eval_res,
+            "checkpoint_json": checkpoint_json_str,
+            "task": task_info,
+            "recalled_memories": []
+        }
+
+    # 1. L1 Semantic Vector Cache check (sub-3ms response for semantically similar queries)
+    sem_hit, sem_reply, sem_audio = memory.semantic_cache.get(prompt_text)
+    if sem_hit:
+        log_info(f"[L1 Semantic Cache Hit]: '{sem_reply[:40]}...'")
+        asyncio.create_task(memory.background_memory_maintenance(prompt_text, sem_reply))
+        if sem_audio:
+            safe_sem_header = sem_reply.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+            return Response(
+                content=sem_audio,
+                media_type="audio/wav",
+                headers={
+                    "X-Friday-Reply": safe_sem_header,
+                    "X-Friday-Memory": "[]",
+                },
+            )
+        return {"reply": sem_reply, "recalled_memories": []}
+
+    # 2. Microsecond O(1) Identity Interceptor (< 0.05 ms)
+    ident_hit, ident_reply = identity_interceptor.intercept_identity_query(prompt_text)
+    if ident_hit:
+        log_info(f"[Identity Interceptor Hit]: '{ident_reply}'")
+        pcm = await stream_engine.synthesize_clause(ident_reply)
+        asyncio.create_task(memory.background_memory_maintenance(prompt_text, ident_reply))
+        if pcm:
+            import io, wave
+            wav_buf = io.BytesIO()
+            with wave.open(wav_buf, 'wb') as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(22050)
+                wf.writeframes(pcm)
+            wav_buf.seek(0)
+            safe_ident_header = ident_reply.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+            return Response(
+                content=wav_buf.read(),
+                media_type="audio/wav",
+                headers={
+                    "X-Friday-Reply": safe_ident_header,
+                    "X-Friday-Memory": "[]",
+                },
+            )
+        return {"reply": ident_reply, "recalled_memories": []}
+
+    # 3. Check greeting cache (exact string match)
+    is_cached, cached_reply = greeting_cache.check_greeting_cache(prompt_text)
+    if is_cached:
+        log_info(f"[Greeting Cache Hit]: '{cached_reply}'")
+        # Synthesize audio directly in-memory
+        pcm = await stream_engine.synthesize_clause(cached_reply)
+        asyncio.create_task(memory.background_memory_maintenance(prompt_text, cached_reply))
+
+        if pcm:
+            # Build a WAV file in-memory from PCM data
+            import io, wave, struct
+            wav_buf = io.BytesIO()
+            with wave.open(wav_buf, 'wb') as wf:
+                wf.setnchannels(1)
+                wf.setsampwidth(2)
+                wf.setframerate(22050)
+                wf.writeframes(pcm)
+            wav_buf.seek(0)
+            safe_cached_header = cached_reply.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+            return Response(
+                content=wav_buf.read(),
+                media_type="audio/wav",
+                headers={
+                    "X-Friday-Reply": safe_cached_header,
+                    "X-Friday-Memory": "[]",
+                },
+            )
+        return {"reply": cached_reply, "recalled_memories": []}
+
+    # Full pipeline for non-cached queries
+    recalled_memories = memory.search_relevant_memories(prompt_text, limit=3)
+    mem_ctx = memory.get_memory_context_string(prompt_text)
+
+    reply_text = ""
+    audio_chunks: list[bytes] = []
+
+    if intent_router.should_web_search(prompt_text):
+        ack_phrase = ack_layer.select_ack("fast", scenario="web_search")
+        log_info(f"[REST Instant Ack] Web Search Detected: '{ack_phrase}'")
+        reply_text += ack_phrase + " "
+
+    async for item in stream_engine.stream_pipeline(prompt_text, memory_context=mem_ctx):
+        if item["type"] == "token":
+            reply_text += item["content"]
+        elif item["type"] == "audio":
+            audio_chunks.append(item["content"])
+
+    asyncio.create_task(memory.background_memory_maintenance(prompt_text, reply_text))
+    log_info(f"Chat Reply Generated: '{reply_text}'")
+
+    if audio_chunks:
+        # Concatenate all PCM chunks and wrap in WAV header
+        import io, wave
+        all_pcm = b"".join(audio_chunks)
+        wav_buf = io.BytesIO()
+        with wave.open(wav_buf, 'wb') as wf:
+            wf.setnchannels(1)
+            wf.setsampwidth(2)
+            wf.setframerate(22050)
+            wf.writeframes(all_pcm)
+        wav_buf.seek(0)
+        # Sanitize header to prevent h11 LocalProtocolError on multiline responses
+        safe_reply_header = reply_text.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+        # Store in L1 Semantic Cache for instant future hits
+        memory.semantic_cache.put(prompt_text, reply_text, wav_buf.getvalue())
+        return Response(
+            content=wav_buf.read(),
+            media_type="audio/wav",
+            headers={
+                "X-Friday-Reply": safe_reply_header,
+                "X-Friday-Memory": json.dumps(recalled_memories),
+            },
+        )
+
+    memory.semantic_cache.put(prompt_text, reply_text, b"")
+    return {"reply": reply_text, "recalled_memories": recalled_memories}
+
+
+# --- WebSocket (primary real-time interface) ---
+
+@app.websocket("/ws")
+async def websocket_endpoint(websocket: WebSocket):
+    await websocket.accept()
+    log_info("WebSocket Client Connected over /ws")
+    try:
+        while True:
+            message = await websocket.receive()
+            if message.get("type") == "websocket.disconnect":
+                log_info("WebSocket Disconnected")
+                break
+
+            prompt_text = ""
+            if "text" in message and message["text"]:
+                raw = message["text"]
+                try:
+                    data = json.loads(raw)
+                    if isinstance(data, dict):
+                        prompt_text = data.get("prompt") or data.get("text") or ""
+                    elif isinstance(data, str):
+                        prompt_text = data
+                except Exception:
+                    prompt_text = raw
+                log_info(f"WebSocket Text Prompt: '{prompt_text}'")
+
+            if prompt_text:
+                if intent_router.is_status_query(prompt_text):
+                    task_status = memory.get_task_status_by_query(prompt_text)
+                    if task_status:
+                        reply_text = f"Task #{task_status['task_id']}: '{task_status['title']}' (Status: {task_status['status']})\nChecklist:\n"
+                        for step in task_status.get("checklist", []):
+                            reply_text += f"- Step {step.get('step_id')}: {step.get('title')} [{step.get('status')}]\n"
+                        reply_text = reply_text.strip()
+                        await websocket.send_text(json.dumps({"type": "token", "text": reply_text}))
+                        await websocket.send_text(json.dumps({"type": "task_status", "task": task_status}))
+                        asyncio.create_task(memory.background_memory_maintenance(prompt_text, reply_text))
+                        await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                        continue
+
+                exec_class = intent_router.classify_execution_mode(prompt_text)
+                if exec_class["mode"] == "plan_mode":
+                    steps = stream_engine.generate_plan_steps(prompt_text)
+                    action_type = "external_irreversible" if exec_class.get("is_irreversible") else "read_only_internal"
+                    eval_res = checkpoint_rules.evaluate_checkpoint_rules(prompt_text, action_type=action_type)
+                    checkpoint_json_str = json.dumps(eval_res) if eval_res.get("requires_checkpoint") else None
+                    
+                    # Immediate Ack Selection
+                    has_web = intent_router.should_web_search(prompt_text)
+                    is_bulk = "bulk" in prompt_text.lower() or "clients" in prompt_text.lower()
+                    tier = ack_layer.estimate_duration_tier(steps=steps, has_web_search=has_web, is_bulk=is_bulk, prompt=prompt_text)
+                    entity_name = ack_layer.extract_entity_name(prompt_text)
+                    ack_phrase = ack_layer.select_ack(tier=tier, entity_name=entity_name)
+                    log_info(f"[WS Ack Layer] Plan-mode instant ack selected (tier={tier}, entity={entity_name}): '{ack_phrase}'")
+
+                    # Fire immediate acknowledgment before tool execution
+                    await websocket.send_text(json.dumps({
+                        "type": "ack",
+                        "ack": ack_phrase,
+                        "tier": tier,
+                        "entity_name": entity_name
+                    }))
+
+                    task_info = memory.create_plan_task(title=prompt_text, steps=steps, checkpoint_json=checkpoint_json_str)
+                    task_id = task_info["task_id"]
+                    
+                    # Callback for long-tier follow-up over WebSocket
+                    async def send_ws_followup(phrase: str):
+                        try:
+                            await websocket.send_text(json.dumps({"type": "followup", "text": phrase}))
+                        except Exception:
+                            pass
+
+                    asyncio.create_task(stream_engine.execute_plan_task_async(
+                        task_id, task_info["checklist"], prompt=prompt_text, tier=tier, on_followup=send_ws_followup
+                    ))
+                    
+                    if eval_res.get("requires_checkpoint"):
+                        reply_text = f"{ack_phrase} Task #{task_id} created for '{prompt_text}'. Checkpoint: {eval_res['checkpoint_text']}"
+                    else:
+                        reply_text = f"{ack_phrase} Task #{task_id} created for '{prompt_text}'. Starting execution."
+                        
+                    await websocket.send_text(json.dumps({"type": "token", "text": reply_text}))
+                    await websocket.send_text(json.dumps({"type": "task_created", "task": task_info, "checkpoint": eval_res}))
+                    asyncio.create_task(memory.background_memory_maintenance(prompt_text, reply_text))
+                    await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                    continue
+
+                mem_ctx = memory.get_memory_context_string(prompt_text)
+
+                # 1. L1 Semantic Vector Cache check
+                sem_hit, sem_reply, sem_audio = memory.semantic_cache.get(prompt_text)
+                if sem_hit:
+                    log_info(f"[WS L1 Semantic Cache Hit]: '{sem_reply[:40]}...'")
+                    await websocket.send_text(json.dumps({"type": "token", "text": sem_reply}))
+                    if sem_audio:
+                        await websocket.send_bytes(sem_audio)
+                    asyncio.create_task(memory.background_memory_maintenance(prompt_text, sem_reply))
+                    await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                    continue
+
+                # 2. Microsecond O(1) Identity Interceptor (< 0.05 ms)
+                ident_hit, ident_reply = identity_interceptor.intercept_identity_query(prompt_text)
+                if ident_hit:
+                    log_info(f"[WS Identity Interceptor Hit]: '{ident_reply}'")
+                    await websocket.send_text(json.dumps({"type": "token", "text": ident_reply}))
+                    pcm = await stream_engine.synthesize_clause(ident_reply)
+                    if pcm:
+                        await websocket.send_bytes(pcm)
+                    asyncio.create_task(memory.background_memory_maintenance(prompt_text, ident_reply))
+                    await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                    continue
+
+                # 3. Check greeting cache for instant response
+                is_cached, cached_reply = greeting_cache.check_greeting_cache(prompt_text)
+                if is_cached:
+                    log_info(f"[WS Greeting Cache Hit]: '{cached_reply}'")
+                    await websocket.send_text(json.dumps({"type": "token", "text": cached_reply}))
+                    pcm = await stream_engine.synthesize_clause(cached_reply)
+                    if pcm:
+                        await websocket.send_bytes(pcm)
+                    asyncio.create_task(memory.background_memory_maintenance(prompt_text, cached_reply))
+                    await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                    continue
+
+                if intent_router.should_web_search(prompt_text):
+                    ack_phrase = ack_layer.select_ack("fast", scenario="web_search")
+                    log_info(f"[WS Instant Ack] Web Search Detected: '{ack_phrase}'")
+                    await websocket.send_text(json.dumps({"type": "token", "text": ack_phrase + " "}))
+                    pcm = await stream_engine.synthesize_clause(ack_phrase)
+                    if pcm:
+                        await websocket.send_bytes(pcm)
+
+                full_reply = ""
+                log_info(f"Starting Stream Engine for: '{prompt_text}'")
+                t_stream_start = time.time()
+                
+                async for item in stream_engine.stream_pipeline(prompt_text, memory_context=mem_ctx):
+                    if item["type"] == "token":
+                        full_reply += item["content"]
+                        await websocket.send_text(json.dumps({"type": "token", "text": item["content"]}))
+                    elif item["type"] == "audio":
+                        await websocket.send_bytes(item["content"])
+                    elif item["type"].startswith("latency"):
+                        await websocket.send_text(json.dumps(item))
+
+                t_stream_end = time.time() - t_stream_start
+                asyncio.create_task(memory.background_memory_maintenance(prompt_text, full_reply))
+                memory.semantic_cache.put(prompt_text, full_reply, b"")
+                log_info(f"Stream Engine Complete in {t_stream_end:.2f}s. Full Reply: '{full_reply}'")
+                await websocket.send_text(json.dumps({"type": "end", "stream_seconds": round(t_stream_end, 2)}))
+
+    except WebSocketDisconnect:
+        log_info("WebSocket Client Disconnected")
+    except Exception as e:
+        log_info(f"WebSocket Exception: {e}")
+        try:
+            await websocket.send_text(json.dumps({"type": "error", "error": str(e)}))
+        except Exception:
+            pass

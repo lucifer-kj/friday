@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { OrbVisualizer, OrbState, CheckpointInfo } from "../OrbVisualizer";
 
 export interface DashboardViewProps {
@@ -29,7 +29,7 @@ export function DashboardView({
   audioLevel = 0,
   checkpointInfo = null,
   onOrbClick,
-  transcript = "System initialized and awaiting command...",
+  transcript,
   liveTranscript,
   messages = [],
   onSendMessage,
@@ -45,7 +45,47 @@ export function DashboardView({
   isConnected = true,
 }: DashboardViewProps) {
   const [inputValue, setInputValue] = useState("");
-  const [micActive, setMicActive] = useState(isMicActive);
+  const [statusText, setStatusText] = useState("IDLE");
+  const spacePressed = useRef(false);
+
+  // Status text calculation
+  useEffect(() => {
+    if (orbState === "idle") setStatusText("IDLE");
+    else if (orbState === "listening") setStatusText("LISTENING...");
+    else if (orbState === "processing") setStatusText("THINKING...");
+    else if (orbState === "talking") setStatusText("SPEAKING...");
+    else if (orbState === "awaiting_confirmation") setStatusText("AWAITING CHECKPOINT APPROVAL...");
+  }, [orbState]);
+
+  // Keyboard shortcut: Hold Spacebar to speak, release to finish
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.code === "Space" && !e.repeat && document.activeElement?.tagName !== "INPUT" && document.activeElement?.tagName !== "TEXTAREA") {
+        e.preventDefault();
+        if (!spacePressed.current && orbState === "idle" && onOrbClick) {
+          spacePressed.current = true;
+          onOrbClick();
+        }
+      }
+    };
+
+    const handleKeyUp = (e: KeyboardEvent) => {
+      if (e.code === "Space" && spacePressed.current) {
+        e.preventDefault();
+        spacePressed.current = false;
+        if (orbState === "listening" && onOrbClick) {
+          onOrbClick();
+        }
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    window.addEventListener("keyup", handleKeyUp);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      window.removeEventListener("keyup", handleKeyUp);
+    };
+  }, [orbState, onOrbClick]);
 
   const handleSend = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
@@ -60,23 +100,31 @@ export function DashboardView({
     setInputValue(promptText);
   };
 
-  const toggleMicHandler = () => {
-    setMicActive(!micActive);
-    if (onToggleMic) {
-      onToggleMic();
+  // Push to talk touch handlers for mobile
+  const handleTouchStart = () => {
+    if (orbState === "idle" && onOrbClick) {
+      onOrbClick();
     }
   };
 
+  const handleTouchEnd = () => {
+    if (orbState === "listening" && onOrbClick) {
+      onOrbClick();
+    }
+  };
+
+  const displaySubtitle = liveTranscript || (messages.length > 0 ? messages[messages.length - 1].text : transcript);
+
   return (
-    <div className="relative min-h-screen w-full bg-[#09090b] text-zinc-100 font-sans flex flex-col justify-between p-6 sm:p-10 overflow-hidden select-none">
-      {/* Background Subtle Ambient Aura */}
-      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[650px] h-[650px] bg-cyan-950/20 rounded-full blur-[130px] pointer-events-none" />
+    <div className="relative min-h-screen w-full bg-[#09090b] text-zinc-100 font-mono flex flex-col justify-between p-6 sm:p-10 overflow-hidden select-none">
+      {/* Background Subtle Ambient Cyan Aura */}
+      <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[700px] h-[700px] bg-cyan-950/20 rounded-full blur-[140px] pointer-events-none" />
 
       {/* Top Header Row */}
       <div className="relative z-10 flex items-start justify-between w-full">
         {/* Top Left Badge */}
         <div className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-zinc-900/60 border border-zinc-800/60 backdrop-blur-md shadow-sm">
-          <span className="text-emerald-400 text-xs font-mono tracking-widest uppercase">
+          <span className="text-cyan-400 text-xs font-mono tracking-widest uppercase">
             ● SECURE CONNECTION
           </span>
         </div>
@@ -129,11 +177,18 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Main Center Section */}
-      <div className="relative z-10 flex flex-col items-center justify-center my-auto py-6 text-center max-w-3xl mx-auto w-full">
-        {/* Centered Orb Container with ambient cyan radial glow */}
-        <div className="relative flex items-center justify-center mb-4">
-          <div className="absolute w-72 h-72 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
+      {/* Main Center Canvas Section */}
+      <div className="relative z-10 flex flex-col items-center justify-center my-auto py-4 text-center max-w-3xl mx-auto w-full">
+        {/* Centered Orb Container */}
+        <div 
+          className="relative flex items-center justify-center mb-3 cursor-pointer touch-none"
+          onTouchStart={handleTouchStart}
+          onTouchEnd={handleTouchEnd}
+          onMouseDown={handleTouchStart}
+          onMouseUp={handleTouchEnd}
+          title="Tap or Hold to Speak (or Press Spacebar)"
+        >
+          <div className="absolute w-80 h-80 rounded-full bg-cyan-500/15 blur-3xl pointer-events-none animate-pulse" />
           <OrbVisualizer
             state={orbState}
             audioLevel={audioLevel}
@@ -142,23 +197,39 @@ export function DashboardView({
           />
         </div>
 
-        {/* Live Transcript or Latest Assistant Message Under the Orb */}
-        {transcript && (
-          <div className="mb-6 max-w-lg px-4 py-2 rounded-2xl bg-zinc-900/40 border border-zinc-800/50 backdrop-blur-md text-xs font-mono text-cyan-200/90 text-center leading-relaxed">
-            {transcript}
-          </div>
-        )}
+        {/* Dynamic Status Text */}
+        <div className="mb-2 h-6 flex items-center justify-center">
+          <span 
+            key={statusText}
+            className="text-xs font-mono tracking-widest text-cyan-400 uppercase font-bold animate-in fade-in duration-300"
+          >
+            {statusText}
+          </span>
+        </div>
+
+        {/* Subtitles & Spoken Text directly beneath Orb */}
+        <div className="min-h-[50px] max-h-[100px] overflow-y-auto flex items-center justify-center w-full px-4 mb-4">
+          {orbState === "listening" ? (
+            <p className="text-base font-sans font-medium text-cyan-300 leading-relaxed max-w-xl text-balance animate-in fade-in duration-300">
+              {liveTranscript || "Listening... Speak now"}
+            </p>
+          ) : displaySubtitle ? (
+            <p className="text-base font-sans font-medium text-zinc-200 leading-relaxed max-w-xl text-balance animate-in fade-in duration-300">
+              {displaySubtitle}
+            </p>
+          ) : null}
+        </div>
 
         {/* Headline */}
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-white mb-2 font-sans">
           FRIDAY is ready.
         </h1>
-        <p className="text-lg sm:text-xl text-zinc-400 font-light mb-6">
+        <p className="text-base sm:text-lg text-zinc-400 font-light mb-5">
           How can I assist you today?
         </p>
 
         {/* Telemetry Row */}
-        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-xs font-mono tracking-widest text-zinc-400 uppercase bg-zinc-900/30 border border-zinc-800/40 px-5 py-2 rounded-full backdrop-blur-sm">
+        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-xs font-mono tracking-widest text-zinc-400 uppercase bg-zinc-900/40 border border-zinc-800/50 px-5 py-2 rounded-full backdrop-blur-sm">
           <span>LATENCY: {latencyMs}MS</span>
           <span className="text-zinc-600">|</span>
           <span>NEURAL REASON: {neuralReasonState}</span>
@@ -167,8 +238,50 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Bottom Command Bar */}
-      <div className="relative z-10 max-w-2xl w-full mx-auto space-y-3">
+      {/* Bottom Command Bar matching Reference Image 2 */}
+      <div className="relative z-10 max-w-xl w-full mx-auto space-y-3">
+        {/* Minimal Rounded Capsule Text Input Field */}
+        <form onSubmit={handleSend} className="relative flex items-center w-full">
+          <div className="w-full bg-[#0d121f]/90 border border-zinc-800/90 rounded-full pl-5 pr-24 py-3.5 flex items-center shadow-2xl backdrop-blur-md">
+            <input
+              type="text"
+              value={inputValue}
+              onChange={(e) => setInputValue(e.target.value)}
+              placeholder="Type a command or query..."
+              className="w-full bg-transparent text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none font-sans"
+            />
+          </div>
+
+          <div className="absolute right-2 flex items-center gap-2">
+            {/* Push to Talk Mic Button */}
+            <button
+              type="button"
+              onClick={onOrbClick}
+              onTouchStart={handleTouchStart}
+              onTouchEnd={handleTouchEnd}
+              onMouseDown={handleTouchStart}
+              onMouseUp={handleTouchEnd}
+              className={`px-3 py-1.5 rounded-full text-xs font-mono font-bold transition-all ${
+                orbState === "listening"
+                  ? "bg-red-500/20 text-red-400 border border-red-500/50 animate-pulse"
+                  : "bg-zinc-800/90 text-cyan-300 hover:bg-zinc-700 border border-zinc-700/50"
+              }`}
+              title="Hold to Speak"
+            >
+              {orbState === "listening" ? "REC" : "MIC"}
+            </button>
+
+            {/* Circular Send Arrow Button */}
+            <button
+              type="submit"
+              disabled={!inputValue.trim()}
+              className="w-9 h-9 rounded-full bg-cyan-400 hover:bg-cyan-300 text-zinc-950 font-bold text-sm flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-cyan-400"
+            >
+              ➔
+            </button>
+          </div>
+        </form>
+
         {/* Prompt Suggestion Pill */}
         <div className="flex justify-center">
           <button
@@ -179,41 +292,6 @@ export function DashboardView({
             TRY: &quot;SUMMARIZE MY ACTIVE TASKS FOR THE WEEK&quot;
           </button>
         </div>
-
-        {/* Minimal Text Input Field with Mic & Send Buttons */}
-        <form onSubmit={handleSend} className="relative flex items-center w-full">
-          <input
-            type="text"
-            value={inputValue}
-            onChange={(e) => setInputValue(e.target.value)}
-            placeholder="Type a message or command..."
-            className="w-full bg-zinc-900/80 border border-zinc-800/90 rounded-full pl-5 pr-28 py-3.5 text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-zinc-600 focus:ring-1 focus:ring-zinc-600 transition-all font-sans"
-          />
-
-          <div className="absolute right-2 flex items-center gap-1.5">
-            {/* Voice Microphone Toggle Button */}
-            <button
-              type="button"
-              onClick={toggleMicHandler}
-              className={`px-3 py-1.5 rounded-full text-xs font-mono font-medium transition-all ${
-                micActive
-                  ? "bg-red-500/20 text-red-400 border border-red-500/50"
-                  : "bg-zinc-800/80 text-zinc-400 hover:text-zinc-200 border border-zinc-700/50"
-              }`}
-            >
-              {micActive ? "MIC ON" : "MIC OFF"}
-            </button>
-
-            {/* Send Button */}
-            <button
-              type="submit"
-              disabled={!inputValue.trim()}
-              className="px-3.5 py-1.5 rounded-full bg-zinc-100 hover:bg-white text-zinc-950 font-mono text-xs font-bold transition-all disabled:opacity-40 disabled:hover:bg-zinc-100"
-            >
-              -&gt;
-            </button>
-          </div>
-        </form>
       </div>
     </div>
   );

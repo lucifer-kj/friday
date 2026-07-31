@@ -74,7 +74,7 @@ export function SidebarNav({
       <div className="md:hidden flex items-center justify-between px-4 py-3 bg-zinc-950 border-b border-zinc-800/80 w-full z-40 shrink-0 select-none">
         <div className="flex items-center gap-2">
           <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse" />
-          <span className="font-sans text-base font-black tracking-wider text-white uppercase">
+          <span className="font-sans text-lg font-black tracking-wider text-white uppercase">
             FRIDAY
           </span>
         </div>
@@ -99,7 +99,7 @@ export function SidebarNav({
           >
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-zinc-800">
-                <span className="font-sans text-lg font-black text-cyan-400 tracking-wider uppercase">
+                <span className="font-sans text-xl font-black text-cyan-400 tracking-wider uppercase">
                   FRIDAY
                 </span>
                 <button
@@ -145,21 +145,27 @@ export function SidebarNav({
           isCollapsed ? "w-16" : "w-56"
         }`}
       >
-        {/* Header / Brand FRIDAY Title & Toggle */}
+        {/* Header / Smart FRIDAY Title & Toggle */}
         <div className="flex items-center justify-between p-4 border-b border-zinc-800/40">
-          {!isCollapsed && (
-            <span className="font-sans text-lg font-black tracking-wider text-white uppercase truncate">
+          {!isCollapsed ? (
+            <span className="font-sans text-xl font-black tracking-wider text-white uppercase truncate">
               FRIDAY
             </span>
+          ) : (
+            <span className="font-sans text-xl font-black tracking-wider text-cyan-400 uppercase mx-auto" title="FRIDAY">
+              F
+            </span>
           )}
-          <button
-            onClick={onToggleCollapse}
-            className="font-mono text-xs tracking-wider text-zinc-400 hover:text-zinc-100 p-1.5 rounded-lg hover:bg-zinc-900 transition-colors uppercase focus:outline-none ml-auto"
-            title={isCollapsed ? "EXPAND SIDEBAR" : "COLLAPSE SIDEBAR"}
-            aria-label={isCollapsed ? "EXPAND SIDEBAR" : "COLLAPSE SIDEBAR"}
-          >
-            {isCollapsed ? <ChevronRight className="w-4 h-4 text-cyan-400" /> : <ChevronLeft className="w-4 h-4" />}
-          </button>
+          {!isCollapsed && (
+            <button
+              onClick={onToggleCollapse}
+              className="font-mono text-xs tracking-wider text-zinc-400 hover:text-zinc-100 p-1.5 rounded-lg hover:bg-zinc-900 transition-colors uppercase focus:outline-none ml-auto"
+              title="COLLAPSE SIDEBAR"
+              aria-label="COLLAPSE SIDEBAR"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Navigation Links */}
@@ -192,7 +198,7 @@ export function SidebarNav({
             className="w-full font-mono text-[11px] tracking-wider text-zinc-400 hover:text-zinc-200 py-2 px-2.5 transition-colors uppercase flex items-center justify-between rounded-lg hover:bg-zinc-900 focus:outline-none"
           >
             <span className="flex items-center gap-2">
-              {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
+              {isCollapsed ? <ChevronRight className="w-4 h-4 text-cyan-400" /> : <ChevronLeft className="w-4 h-4" />}
               {!isCollapsed && <span>COLLAPSE</span>}
             </span>
           </button>

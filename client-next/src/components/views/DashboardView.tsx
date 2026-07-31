@@ -303,7 +303,13 @@ export function DashboardView({
 
             {/* Main Streaming Transcription area */}
             <div className="min-h-[48px] flex items-center justify-center w-full min-h-0">
-              {orbState === "listening" ? (
+              {orbState === "processing" ? (
+                <div className="flex items-center gap-2 py-3 px-4 bg-white/5 border border-white/5 backdrop-blur-md rounded-full">
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "0ms" }} />
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "150ms" }} />
+                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "300ms" }} />
+                </div>
+              ) : orbState === "listening" ? (
                 <p className="text-lg sm:text-xl font-serif font-light text-[#a8c8e8] leading-relaxed text-balance">
                   {liveTranscript || "Listening... Speak now"}
                 </p>
@@ -321,12 +327,6 @@ export function DashboardView({
                     "{displayedText}"
                   </p>
                 )
-              ) : orbState === "processing" ? (
-                <div className="flex items-center gap-1.5 py-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "0ms" }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "150ms" }} />
-                  <span className="w-1.5 h-1.5 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "300ms" }} />
-                </div>
               ) : null}
             </div>
           </div>

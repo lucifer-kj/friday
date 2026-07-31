@@ -80,7 +80,7 @@ export function SidebarNav({
         </div>
         <button
           onClick={() => setMobileOpen((prev) => !prev)}
-          className="p-2 rounded-full bg-zinc-900/80 text-zinc-300 hover:text-white border border-zinc-800/60 active:scale-95 transition-all"
+          className="p-2 rounded-lg bg-zinc-900/80 text-zinc-300 hover:text-white border border-zinc-800/60 active:scale-95 transition-all"
           aria-label="Toggle navigation menu"
         >
           {mobileOpen ? <X className="w-5 h-5 text-white" /> : <Menu className="w-5 h-5" />}
@@ -110,7 +110,7 @@ export function SidebarNav({
                 </button>
               </div>
 
-              <nav className="py-6 space-y-1.5">
+              <nav className="py-6 space-y-2 px-1">
                 {NAV_TABS.map((tab) => {
                   const active = isTabActive(tab);
                   const Icon = tab.icon;
@@ -118,13 +118,13 @@ export function SidebarNav({
                     <button
                       key={tab.id}
                       onClick={() => handleSelectTab(tab.id)}
-                      className={`w-full text-left font-sans text-sm tracking-wide py-2.5 px-4 rounded-full transition-all flex items-center gap-3 ${
+                      className={`w-full text-left font-sans py-3 px-4 rounded-xl transition-all duration-200 flex items-center gap-3.5 ${
                         active
-                          ? "bg-white/10 text-white font-medium border-l-2 border-white shadow-sm animate-in slide-in-from-left-1 duration-150"
-                          : "text-zinc-400 hover:text-[#fafafa] hover:bg-white/5"
+                          ? "bg-zinc-800/30 text-[#fafafa] font-bold text-[14.5px] scale-[1.02] shadow-inner"
+                          : "text-zinc-400 hover:text-white hover:bg-white/5 text-xs"
                       }`}
                     >
-                      <Icon className={`w-4 h-4 ${active ? "text-white" : "text-zinc-400"}`} />
+                      <Icon className={`w-4.5 h-4.5 ${active ? "text-white" : "text-zinc-550"}`} />
                       <span>{tab.label}</span>
                     </button>
                   );
@@ -169,7 +169,7 @@ export function SidebarNav({
         </div>
 
         {/* Navigation Links */}
-        <nav className="flex-1 py-4 space-y-1.5 px-2.5 overflow-y-auto scrollbar-none">
+        <nav className="flex-1 py-4 space-y-2 px-2.5 overflow-y-auto scrollbar-none">
           {NAV_TABS.map((tab) => {
             const active = isTabActive(tab);
             const Icon = tab.icon;
@@ -177,10 +177,10 @@ export function SidebarNav({
               <button
                 key={tab.id}
                 onClick={() => onSelectTab(tab.id)}
-                className={`w-full text-left font-sans text-sm py-2.5 px-3.5 transition-all duration-200 flex items-center gap-3 rounded-full ${
+                className={`w-full text-left font-sans py-2.5 px-3.5 transition-all duration-250 flex items-center gap-3 rounded-xl ${
                   active
-                    ? "bg-white/10 text-white font-medium border-l-2 border-white shadow-sm"
-                    : "text-zinc-400 hover:text-[#fafafa] hover:bg-white/5"
+                    ? "bg-zinc-800/30 text-[#fafafa] font-bold text-[14.5px] scale-[1.02] shadow-inner"
+                    : "text-zinc-400 hover:text-[#fafafa] hover:bg-white/5 text-xs"
                 }`}
                 title={tab.label}
               >

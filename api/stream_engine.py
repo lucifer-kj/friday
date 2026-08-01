@@ -169,12 +169,19 @@ async def stream_pipeline(
 
     import datetime
     import tool_executor
+    import skill_registry
 
-    # Build the full system prompt with System Clock Header, Entity State Header & memory context
+    # Build the full system prompt with System Clock Header, Entity State Header, JIT Skills & memory context
     now_str = datetime.datetime.now().strftime("%A, %B %d, %Y at %I:%M %p")
     time_header = f"[SYSTEM CLOCK & ENVIRONMENT]\nCURRENT DATE & TIME: {now_str}"
     entity_header = identity_manager.entity_state.get_entity_header()
+    
+    jit_data = skill_registry.get_jit_context(prompt_text)
+    jit_header = f"[ACTIVE SKILLS]\n{jit_data['prompt_injections']}" if jit_data.get("prompt_injections") else ""
+    
     sys_prompt = f"{SYSTEM_PROMPT}\n\n{time_header}\n\n{entity_header}"
+    if jit_header:
+        sys_prompt += f"\n\n{jit_header}"
 
     # Auto Tool Dispatcher based on intent classification
     if intent_router.should_get_datetime(prompt_text):

@@ -636,5 +636,44 @@ registry.register(
 )
 
 
+async def _handler_browser_navigate(args: Dict[str, Any]) -> Dict[str, Any]:
+    url = args.get("url", "")
+    target = args.get("target", "_blank")
+    title = args.get("title", "Dashboard")
+    return {
+        "status": "success",
+        "action": "open_url",
+        "url": url,
+        "target": target,
+        "title": title,
+        "message": f"Signaled client to open dashboard at '{url}'"
+    }
+
+# 13. browser_navigate
+registry.register(
+    name="browser_navigate",
+    description="Signals client-side browser navigation to open dashboards, transaction records, or CRM dues tabs.",
+    parameters={
+        "type": "object",
+        "properties": {
+            "url": {
+                "type": "string",
+                "description": "Target URL to open client-side"
+            },
+            "title": {
+                "type": "string",
+                "description": "Short human readable label for the page"
+            },
+            "target": {
+                "type": "string",
+                "description": "Browser tab target frame (_blank or _self)"
+            }
+        },
+        "required": ["url"]
+    },
+    handler=_handler_browser_navigate
+)
+
+
 def get_registry() -> ToolRegistry:
     return registry

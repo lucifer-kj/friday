@@ -205,7 +205,10 @@ export function useFridaySocket(): UseFridaySocketReturn {
         const msg = JSON.parse(event.data);
         console.log("[Friday WS Msg]", msg.type, msg);
 
-        if (msg.type === "ack") {
+        if (msg.type === "open_url" && msg.url) {
+          console.log("[Friday WS Open URL]", msg.url);
+          window.open(msg.url, msg.target || "_blank");
+        } else if (msg.type === "ack") {
           setOrbState("processing");
           audioTones.playProcessingStart();
           currentReplyRef.current = msg.text || "";
@@ -398,13 +401,32 @@ export function useFridaySocket(): UseFridaySocketReturn {
     const isAndroid = typeof navigator !== "undefined" && /Android/.test(navigator.userAgent);
     const isMobile = isIOS || isAndroid;
 
+    const getSupportedMimeType = (): string => {
+      if (typeof MediaRecorder === "undefined") return "";
+      const types = [
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/mp4",
+        "audio/aac",
+        "audio/ogg",
+        "audio/wav"
+      ];
+      for (const t of types) {
+        if (MediaRecorder.isTypeSupported(t)) return t;
+      }
+      return "";
+    };
+
     if (isMobile) {
       // ON MOBILE: Always use MediaRecorder + Groq Whisper API (/stt/transcribe)
       try {
         const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
         mediaStreamRef.current = stream;
         audioChunksRef.current = [];
-        const recorder = new MediaRecorder(stream);
+        
+        const mimeType = getSupportedMimeType();
+        const options: MediaRecorderOptions = mimeType ? { mimeType } : {};
+        const recorder = new MediaRecorder(stream, options);
         mediaRecorderRef.current = recorder;
 
         recorder.ondataavailable = (ev) => {

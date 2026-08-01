@@ -242,7 +242,7 @@ export function DashboardView({
       <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] sm:w-[800px] h-[600px] sm:h-[800px] bg-cyan-950/15 rounded-full blur-[150px] pointer-events-none z-0" />
 
       {/* ═══ TOP ROW: bare vitals rings ═══ */}
-      <div className="relative z-10 flex items-center justify-end px-6 pt-5 pb-2 shrink-0">
+      <div className="relative z-10 flex items-center justify-end px-8 pt-6 pb-2 shrink-0">
         <div className="flex items-center gap-3">
           <IconOnlyProgressRing value={memoryUsage} icon={HardDrive} color="text-cyan-400" />
           <IconOnlyProgressRing value={cpuLoad} icon={Cpu} color="text-[#a7e5d3]" />
@@ -332,20 +332,27 @@ export function DashboardView({
           </div>
         )}
 
-        {/* Telemetry Row */}
-        <div className="flex flex-wrap items-center justify-center gap-3 text-[10px] font-sans tracking-widest text-zinc-500 uppercase mb-4 shrink-0 font-medium">
-          <span>LATENCY: {latencyMs}MS</span>
-          <span className="text-zinc-700">·</span>
-          <span>NEURAL REASON: {neuralReasonState}</span>
-          <span className="text-zinc-700">·</span>
-          <span>CENT TEMP: {centTemp}°C</span>
+        {/* Telemetry Row - Wrapped in subtle pill badges for scannability */}
+        <div className="flex flex-wrap items-center justify-center gap-2.5 mb-4 shrink-0 font-mono text-[10px] tracking-wider text-zinc-400">
+          <div className="px-3 py-1 bg-white/5 border border-white/10 rounded-full backdrop-blur-md flex items-center gap-1.5 shadow-sm">
+            <span className="text-zinc-500 uppercase font-semibold">LATENCY</span>
+            <span className="text-zinc-200 font-bold">{latencyMs}MS</span>
+          </div>
+          <div className="px-3 py-1 bg-white/5 border border-white/10 rounded-full backdrop-blur-md flex items-center gap-1.5 shadow-sm">
+            <span className="text-zinc-500 uppercase font-semibold">NEURAL REASON</span>
+            <span className="text-zinc-200 font-bold">{neuralReasonState}</span>
+          </div>
+          <div className="px-3 py-1 bg-white/5 border border-white/10 rounded-full backdrop-blur-md flex items-center gap-1.5 shadow-sm">
+            <span className="text-zinc-500 uppercase font-semibold">CENT TEMP</span>
+            <span className="text-zinc-200 font-bold">{centTemp}°C</span>
+          </div>
         </div>
       </div>
 
       {/* ═══ BOTTOM: Sleek Capsule Command Bar (Dark glassmorphism style) ═══ */}
       <div className="relative z-40 max-w-xl w-full mx-auto shrink-0 px-6 pb-6 pt-2">
         <form onSubmit={handleSend} className="relative flex items-center w-full">
-          <div className="w-full bg-[#121217]/70 border border-white/5 rounded-full pl-5 pr-20 py-3 flex items-center shadow-2xl backdrop-blur-md">
+          <div className="w-full bg-[#121217]/80 border border-white/15 rounded-full pl-5 pr-20 py-3 flex items-center shadow-2xl backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.06)]">
             <input
               type="text"
               value={inputValue}
@@ -372,7 +379,7 @@ export function DashboardView({
             <button
               type="submit"
               disabled={!inputValue.trim()}
-              className="w-9 h-9 rounded-full bg-cyan-400 hover:bg-cyan-300 text-zinc-950 flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-cyan-400"
+              className="w-9 h-9 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-white"
             >
               <ArrowRight className="w-4 h-4" />
             </button>

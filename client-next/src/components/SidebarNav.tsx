@@ -23,16 +23,21 @@ export interface TabItem {
   icon: React.ComponentType<{ className?: string }>;
 }
 
-export const NAV_TABS: TabItem[] = [
+export const MAIN_NAV_TABS: TabItem[] = [
   { id: "DASHBOARD", label: "Dashboard", shortLabel: "DASH", icon: LayoutDashboard },
   { id: "VOICE LAB", label: "Voice Lab", shortLabel: "VOICE", icon: Mic },
   { id: "TASKS", label: "Tasks", shortLabel: "TASKS", icon: CheckSquare },
   { id: "CRON CALENDAR", label: "Cron Calendar", shortLabel: "CRON", icon: Calendar },
   { id: "SYSTEM VITALS", label: "System Vitals", shortLabel: "VITALS", icon: Activity },
   { id: "SETTINGS", label: "Settings", shortLabel: "SETT", icon: Settings },
+];
+
+export const BOTTOM_NAV_TABS: TabItem[] = [
   { id: "SUPPORT", label: "Support", shortLabel: "SUPP", icon: HelpCircle },
   { id: "LOGS", label: "Logs", shortLabel: "LOGS", icon: FileText },
 ];
+
+export const NAV_TABS: TabItem[] = [...MAIN_NAV_TABS, ...BOTTOM_NAV_TABS];
 
 export interface SidebarNavProps {
   activeTab: string;
@@ -127,7 +132,7 @@ export function SidebarNav({
                       onClick={() => handleSelectTab(tab.id)}
                       className={`w-full text-left font-sans py-3 px-4 rounded-xl transition-all duration-200 flex items-center gap-3.5 ${
                         active
-                          ? "bg-zinc-800/30 text-[#fafafa] font-bold text-[14.5px] scale-[1.02] shadow-inner"
+                          ? "bg-zinc-800/40 text-[#fafafa] font-semibold text-[14.5px] shadow-sm"
                           : "text-zinc-400 hover:text-white hover:bg-white/5 text-xs"
                       }`}
                     >
@@ -180,28 +185,51 @@ export function SidebarNav({
           )}
         </div>
 
-        {/* Navigation Links */}
-        <nav className="flex-1 py-4 space-y-2 px-2.5 overflow-y-auto scrollbar-none">
-          {NAV_TABS.map((tab) => {
+        {/* Main Navigation Links */}
+        <nav className="flex-1 py-4 space-y-1.5 px-3 overflow-y-auto scrollbar-none">
+          {MAIN_NAV_TABS.map((tab) => {
             const active = isTabActive(tab);
             const Icon = tab.icon;
             return (
               <button
                 key={tab.id}
                 onClick={() => onSelectTab(tab.id)}
-                className={`w-full text-left font-sans py-2.5 px-3.5 transition-all duration-250 flex items-center gap-3 rounded-xl ${
+                className={`w-full text-left font-sans py-2.5 px-3.5 transition-all duration-200 flex items-center gap-3 rounded-xl ${
                   active
-                    ? "bg-zinc-800/30 text-[#fafafa] font-bold text-[14.5px] scale-[1.02] shadow-inner"
-                    : "text-zinc-400 hover:text-[#fafafa] hover:bg-white/5 text-xs"
+                    ? "bg-zinc-800/40 text-white font-semibold text-[13.5px] shadow-sm"
+                    : "text-zinc-400 hover:text-white hover:bg-white/5 text-xs"
                 }`}
                 title={tab.label}
               >
                 <Icon className={`w-4 h-4 shrink-0 ${active ? "text-white" : "text-zinc-400"}`} />
-                {!isCollapsed && <span className="truncate">{tab.label}</span>}
+                {!isCollapsed && <span className="truncate tracking-wide">{tab.label}</span>}
               </button>
             );
           })}
         </nav>
+
+        {/* Separated Bottom Nav Section (Support & Logs) */}
+        <div className="py-2 px-3 border-t border-zinc-900/60 space-y-1 shrink-0">
+          {BOTTOM_NAV_TABS.map((tab) => {
+            const active = isTabActive(tab);
+            const Icon = tab.icon;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => onSelectTab(tab.id)}
+                className={`w-full text-left font-sans py-2 px-3 transition-all duration-200 flex items-center gap-3 rounded-lg ${
+                  active
+                    ? "bg-zinc-800/40 text-white font-medium text-xs shadow-sm"
+                    : "text-zinc-500 hover:text-zinc-300 hover:bg-white/5 text-[11.5px]"
+                }`}
+                title={tab.label}
+              >
+                <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? "text-white" : "text-zinc-500"}`} />
+                {!isCollapsed && <span className="truncate font-medium">{tab.label}</span>}
+              </button>
+            );
+          })}
+        </div>
 
         {/* Bottom Toggle Footer */}
         <div className="p-3 border-t border-zinc-900/60 px-4 shrink-0 h-14 flex items-center">

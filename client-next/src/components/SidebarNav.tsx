@@ -72,9 +72,9 @@ export function SidebarNav({
     <>
       {/* Mobile Top App Bar (visible < md) */}
       <div className="md:hidden flex items-center justify-between px-4 py-3 bg-zinc-950/70 border-b border-zinc-900/60 w-full z-40 shrink-0 select-none backdrop-blur-md">
-        <div className="flex items-center gap-2.5">
+        <div className="flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/icon.svg" alt="FRIDAY Logo" className="w-6 h-6 rounded-md object-contain shrink-0" />
+          <img src="/logo.png" alt="FRIDAY Logo" className="w-8 h-8 object-contain shrink-0 drop-shadow-md" />
           <span className="font-serif text-xl font-light tracking-wide text-white">
             FRIDAY
           </span>
@@ -100,9 +100,9 @@ export function SidebarNav({
           >
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-zinc-900">
-                <div className="flex items-center gap-2.5">
+                <div className="flex items-center gap-3">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/icon.svg" alt="FRIDAY Logo" className="w-7 h-7 rounded-lg object-contain shrink-0" />
+                  <img src="/logo.png" alt="FRIDAY Logo" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
                   <span className="font-serif text-2xl font-light text-white tracking-wide">
                     FRIDAY
                   </span>
@@ -153,9 +153,9 @@ export function SidebarNav({
         {/* Header / Smart Title & Toggle */}
         <div className="flex items-center justify-between p-4 border-b border-zinc-900/60 h-16 shrink-0">
           {!isCollapsed ? (
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icon.svg" alt="FRIDAY Logo" className="w-7 h-7 rounded-lg object-contain shrink-0" />
+              <img src="/logo.png" alt="FRIDAY Logo" className="w-9 h-9 object-contain shrink-0 filter drop-shadow-md" />
               <span className="font-serif text-2xl font-light tracking-wide text-white truncate">
                 FRIDAY
               </span>
@@ -163,7 +163,7 @@ export function SidebarNav({
           ) : (
             <div className="mx-auto flex items-center justify-center cursor-pointer" onClick={onToggleCollapse} title="FRIDAY">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/icon.svg" alt="FRIDAY Logo" className="w-7 h-7 rounded-lg object-contain shrink-0" />
+              <img src="/logo.png" alt="FRIDAY Logo" className="w-9 h-9 object-contain shrink-0 filter drop-shadow-md hover:scale-110 transition-transform" />
             </div>
           )}
           {!isCollapsed && (

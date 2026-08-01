@@ -311,10 +311,11 @@ async def _handler_datetime_provider(args: Dict[str, Any]) -> Dict[str, Any]:
     now = datetime.datetime.now()
     return {
         "iso": now.isoformat(),
-        "date": now.strftime("%Y-%m-%d"),
-        "time": now.strftime("%H:%M:%S"),
+        "date": now.strftime("%B %d, %Y"),
+        "time": now.strftime("%I:%M %p"),
         "weekday": now.strftime("%A"),
-        "timestamp": time.time()
+        "timestamp": time.time(),
+        "formatted": now.strftime("%A, %B %d, %Y at %I:%M %p")
     }
 
 

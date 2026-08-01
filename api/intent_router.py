@@ -116,6 +116,37 @@ _RE_WEB_RESEARCH = re.compile(r'\b(best\s+current\s+rate|business\s+loan|summari
 _RE_DOC_COMPARISON = re.compile(r'\b(contract\s+pdf|read\s+this\s+contract|compared\s+to(\s+our\s+usual)?|compare\s+.*terms)\b', re.IGNORECASE)
 _RE_MULTI_STEP = re.compile(r'\b(research\s+and\s+summarize|multi-step|sequence|multi-source|multi-document)\b', re.IGNORECASE)
 
+_RE_DATETIME_QUERY = re.compile(
+    r'\b(what\s*(is|\'s)?\s*(the\s*)?(date|time|day|today\'s\s*date)|current\s*(date|time|year|month)|what\s*day\s*(is\s*it|is\s*today)|tell\s*me\s*(what\s*)?date\s*(is|it\s*is)?)\b',
+    re.IGNORECASE
+)
+_RE_MATH_QUERY = re.compile(
+    r'\b(calculate|compute|math|what\s+is\s+\d+[\s\+\-\*\/\^]\d+)\b',
+    re.IGNORECASE
+)
+_RE_SYSTEM_STATUS_QUERY = re.compile(
+    r'\b(system\s*status|ram\s*usage|cpu\s*load|server\s*status|disk\s*space|vitals)\b',
+    re.IGNORECASE
+)
+
+
+def should_get_datetime(prompt: str) -> bool:
+    if not prompt:
+        return False
+    return bool(_RE_DATETIME_QUERY.search(prompt.strip()))
+
+
+def should_calculate(prompt: str) -> bool:
+    if not prompt:
+        return False
+    return bool(_RE_MATH_QUERY.search(prompt.strip()))
+
+
+def should_get_system_status(prompt: str) -> bool:
+    if not prompt:
+        return False
+    return bool(_RE_SYSTEM_STATUS_QUERY.search(prompt.strip()))
+
 
 def classify_execution_mode(prompt: str) -> dict:
     """

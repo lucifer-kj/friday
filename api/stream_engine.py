@@ -167,15 +167,39 @@ async def stream_pipeline(
         f"is_irreversible={exec_classification['is_irreversible']}"
     )
 
-    # Build the full system prompt with Entity State Header & optional memory context
+    import datetime
+    import tool_executor
+
+    # Build the full system prompt with System Clock Header, Entity State Header & memory context
+    now_str = datetime.datetime.now().strftime("%A, %B %d, %Y at %I:%M %p")
+    time_header = f"[SYSTEM CLOCK & ENVIRONMENT]\nCURRENT DATE & TIME: {now_str}"
     entity_header = identity_manager.entity_state.get_entity_header()
-    sys_prompt = f"{SYSTEM_PROMPT}\n\n{entity_header}"
+    sys_prompt = f"{SYSTEM_PROMPT}\n\n{time_header}\n\n{entity_header}"
+
+    # Auto Tool Dispatcher based on intent classification
+    if intent_router.should_get_datetime(prompt_text):
+        logger.info(f"[Auto Tool] Triggering datetime_provider for prompt: '{prompt_text}'")
+        try:
+            dt_res = await tool_executor.execute_tool("datetime_provider", {}, triggered_by="auto_datetime")
+            if dt_res.get("status") == "success":
+                dt_info = dt_res.get("result", {})
+                sys_prompt += f"\n\n[DATETIME TOOL RESULT]\nFormatted: {dt_info.get('formatted')}\nDate: {dt_info.get('date')}\nTime: {dt_info.get('time')}\nDay: {dt_info.get('weekday')}\nISO: {dt_info.get('iso')}\nCRITICAL INSTRUCTION: State the exact current date/time from this tool result naturally."
+        except Exception as e:
+            logger.warning(f"[Auto Tool] datetime_provider failed: {e}")
+
+    elif intent_router.should_get_system_status(prompt_text):
+        logger.info(f"[Auto Tool] Triggering system_status for prompt: '{prompt_text}'")
+        try:
+            status_res = await tool_executor.execute_tool("system_status", {}, triggered_by="auto_status")
+            if status_res.get("status") == "success":
+                sys_prompt += f"\n\n[SYSTEM STATUS TOOL RESULT]\n{json.dumps(status_res.get('result', {}))}\nCRITICAL INSTRUCTION: Summarize system status concisely."
+        except Exception as e:
+            logger.warning(f"[Auto Tool] system_status failed: {e}")
 
     # Auto Web Search for real-time queries
     if intent_router.should_web_search(prompt_text):
         logger.info(f"[Auto Web Search] Triggering web_search for prompt: '{prompt_text}'")
         try:
-            import tool_executor
             search_res = await tool_executor.execute_tool("web_search", {"query": prompt_text}, triggered_by="auto_search")
             if search_res.get("status") == "success" and search_res.get("result", {}).get("results"):
                 web_results = search_res["result"]["results"]

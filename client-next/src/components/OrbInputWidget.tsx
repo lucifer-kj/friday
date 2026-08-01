@@ -175,12 +175,20 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
         recognition.continuous = true;
         recognition.interimResults = true;
         recognition.onresult = (event: any) => {
-          let transcript = "";
-          for (let i = event.resultIndex; i < event.results.length; i++) {
-            transcript += event.results[i][0].transcript;
+          let finalTranscript = "";
+          let interimTranscript = "";
+
+          for (let i = 0; i < event.results.length; i++) {
+            const res = event.results[i];
+            if (res.isFinal) {
+              finalTranscript += res[0].transcript;
+            } else {
+              interimTranscript += res[0].transcript;
+            }
           }
-          if (transcript) {
-            setText((prev) => (prev ? `${prev} ${transcript}` : transcript));
+          const fullText = (finalTranscript + " " + interimTranscript).replace(/\s+/g, " ").trim();
+          if (fullText) {
+            setText(fullText);
           }
         };
         recognition.start();

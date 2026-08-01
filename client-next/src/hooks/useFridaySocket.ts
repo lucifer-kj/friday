@@ -374,9 +374,11 @@ export function useFridaySocket(): UseFridaySocketReturn {
   const liveTranscriptRef = useRef<string>("");
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
   const isTransitioningRef = useRef<boolean>(false);
 
-  const startListening = useCallback(() => {
+  const startListening = useCallback(async () => {
     if (typeof window === "undefined") return;
     if (isTransitioningRef.current) return;
     isTransitioningRef.current = true;
@@ -390,49 +392,97 @@ export function useFridaySocket(): UseFridaySocketReturn {
     audioTones.playPttStart();
     setOrbState("listening");
     setLiveTranscript("");
+    liveTranscriptRef.current = "";
 
-    // Web Speech API
-    const SpeechRecognition =
-      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
+    const isAndroid = typeof navigator !== "undefined" && /Android/.test(navigator.userAgent);
+    const isMobile = isIOS || isAndroid;
 
-    if (SpeechRecognition) {
+    if (isMobile) {
+      // ON MOBILE: Always use MediaRecorder + Groq Whisper API (/stt/transcribe)
       try {
-        const recognition = new SpeechRecognition();
-        recognition.continuous = true;
-        recognition.interimResults = true;
-        recognition.lang = "en-US";
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        mediaStreamRef.current = stream;
+        audioChunksRef.current = [];
+        const recorder = new MediaRecorder(stream);
+        mediaRecorderRef.current = recorder;
 
-        recognition.onresult = (event: any) => {
-          let currentText = "";
-          for (let i = 0; i < event.results.length; i++) {
-            currentText += event.results[i][0].transcript;
-          }
-          liveTranscriptRef.current = currentText;
-          setLiveTranscript(currentText);
+        recorder.ondataavailable = (ev) => {
+          if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
         };
 
-        recognition.onerror = (err: any) => {
-          console.warn("[SpeechRecognition error]:", err);
-          if (err.error !== "no-speech") {
-            setOrbState("idle");
-          }
-        };
-
-        recognition.onend = () => {
-          // If ended while still in listening state and no transcript captured, return to idle
-          if (recognitionRef.current === recognition) {
-            recognitionRef.current = null;
-          }
-        };
-
-        recognition.start();
-        recognitionRef.current = recognition;
+        recorder.start(100);
       } catch (err) {
-        console.warn("[SpeechRecognition failed to start]:", err);
+        console.warn("[MediaRecorder failed to start on mobile]:", err);
         setOrbState("idle");
       }
     } else {
-      console.warn("[SpeechRecognition API not available in this browser]");
+      // ON DESKTOP: Use Web Speech API with deduplicated isFinal/interim logic, or MediaRecorder fallback
+      const SpeechRecognition =
+        (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+
+      if (SpeechRecognition) {
+        try {
+          const recognition = new SpeechRecognition();
+          recognition.continuous = true;
+          recognition.interimResults = true;
+          recognition.lang = "en-US";
+
+          recognition.onresult = (event: any) => {
+            let finalTranscript = "";
+            let interimTranscript = "";
+
+            for (let i = 0; i < event.results.length; i++) {
+              const res = event.results[i];
+              if (res.isFinal) {
+                finalTranscript += res[0].transcript;
+              } else {
+                interimTranscript += res[0].transcript;
+              }
+            }
+            const currentText = (finalTranscript + " " + interimTranscript).replace(/\s+/g, " ").trim();
+            liveTranscriptRef.current = currentText;
+            setLiveTranscript(currentText);
+          };
+
+          recognition.onerror = (err: any) => {
+            console.warn("[SpeechRecognition error]:", err);
+            if (err.error !== "no-speech") {
+              setOrbState("idle");
+            }
+          };
+
+          recognition.onend = () => {
+            if (recognitionRef.current === recognition) {
+              recognitionRef.current = null;
+            }
+          };
+
+          recognition.start();
+          recognitionRef.current = recognition;
+        } catch (err) {
+          console.warn("[SpeechRecognition failed to start on desktop]:", err);
+          setOrbState("idle");
+        }
+      } else {
+        // Desktop fallback to MediaRecorder + Groq STT
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          mediaStreamRef.current = stream;
+          audioChunksRef.current = [];
+          const recorder = new MediaRecorder(stream);
+          mediaRecorderRef.current = recorder;
+
+          recorder.ondataavailable = (ev) => {
+            if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+          };
+
+          recorder.start(100);
+        } catch (err) {
+          console.warn("[MediaRecorder fallback failed on desktop]:", err);
+          setOrbState("idle");
+        }
+      }
     }
   }, [stopAudio]);
 
@@ -442,21 +492,87 @@ export function useFridaySocket(): UseFridaySocketReturn {
     setTimeout(() => { isTransitioningRef.current = false; }, 350);
 
     audioTones.playPttRelease();
+
+    // 1. If Web Speech API recognition was active (Desktop)
     if (recognitionRef.current) {
       try {
         recognitionRef.current.stop();
       } catch {}
       recognitionRef.current = null;
+
+      const finalText = liveTranscriptRef.current || liveTranscript;
+      if (finalText.trim()) {
+        sendTurn(finalText.trim());
+      } else {
+        setOrbState("idle");
+      }
+      setLiveTranscript("");
+      liveTranscriptRef.current = "";
+      return;
     }
 
-    const finalText = liveTranscriptRef.current || liveTranscript;
-    if (finalText.trim()) {
-      sendTurn(finalText.trim());
-    } else {
-      setOrbState("idle");
+    // 2. If MediaRecorder was active (Mobile or Desktop Fallback)
+    if (mediaRecorderRef.current) {
+      const recorder = mediaRecorderRef.current;
+      mediaRecorderRef.current = null;
+
+      setOrbState("processing");
+
+      recorder.onstop = async () => {
+        try {
+          const usedMime = recorder.mimeType || "audio/webm";
+          const ext = usedMime.includes("mp4") ? "mp4" : usedMime.includes("ogg") ? "ogg" : "webm";
+          const audioBlob = new Blob(audioChunksRef.current, { type: usedMime });
+
+          if (mediaStreamRef.current) {
+            mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+            mediaStreamRef.current = null;
+          }
+
+          if (audioBlob.size < 500) {
+            setOrbState("idle");
+            return;
+          }
+
+          const formData = new FormData();
+          formData.append("file", audioBlob, `recording.${ext}`);
+
+          const response = await fetch("/stt/transcribe", {
+            method: "POST",
+            body: formData,
+          });
+
+          if (!response.ok) {
+            const errJson = await response.json().catch(() => ({}));
+            throw new Error(errJson.error || `STT Error ${response.status}`);
+          }
+
+          const data = await response.json();
+          const transcribedText = (data.text || "").trim();
+
+          if (transcribedText) {
+            setLiveTranscript(transcribedText);
+            liveTranscriptRef.current = transcribedText;
+            sendTurn(transcribedText);
+          } else {
+            setOrbState("idle");
+          }
+        } catch (err) {
+          console.warn("[Mobile/Groq STT error]:", err);
+          setOrbState("idle");
+        }
+      };
+
+      try {
+        recorder.stop();
+      } catch (err) {
+        console.warn("[MediaRecorder stop error]:", err);
+        setOrbState("idle");
+      }
+      return;
     }
-    setLiveTranscript("");
-    liveTranscriptRef.current = "";
+
+    setOrbState("idle");
   }, [sendTurn, liveTranscript]);
 
   const toggleListening = useCallback(() => {

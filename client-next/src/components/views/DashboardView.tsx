@@ -256,7 +256,7 @@ export function DashboardView({
           className={`relative flex items-center justify-center cursor-pointer active:scale-[0.97] transition-all duration-300 ${
             isHomeState ? "mb-8 w-72 sm:w-96 h-72 sm:h-96" : "mb-2 w-40 sm:w-48 h-40 sm:h-48"
           }`}
-          onTouchStart={handleTouchStart}
+          onClick={triggerOrbAction}
           title="Click or Hold Spacebar to Speak"
         >
           <div
@@ -359,7 +359,6 @@ export function DashboardView({
             <button
               type="button"
               onClick={triggerOrbAction}
-              onTouchStart={handleTouchStart}
               className={`w-9 h-9 rounded-full transition-all flex items-center justify-center ${
                 orbState === "listening"
                   ? "bg-red-500/20 text-red-400 border border-red-500/50 animate-pulse"

@@ -374,9 +374,13 @@ export function useFridaySocket(): UseFridaySocketReturn {
   const liveTranscriptRef = useRef<string>("");
   const recognitionRef = useRef<any>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const isTransitioningRef = useRef<boolean>(false);
 
   const startListening = useCallback(() => {
     if (typeof window === "undefined") return;
+    if (isTransitioningRef.current) return;
+    isTransitioningRef.current = true;
+    setTimeout(() => { isTransitioningRef.current = false; }, 350);
     
     // Unlock context & interrupt active playback
     initAudio();
@@ -433,6 +437,10 @@ export function useFridaySocket(): UseFridaySocketReturn {
   }, [stopAudio]);
 
   const stopListening = useCallback(() => {
+    if (isTransitioningRef.current) return;
+    isTransitioningRef.current = true;
+    setTimeout(() => { isTransitioningRef.current = false; }, 350);
+
     audioTones.playPttRelease();
     if (recognitionRef.current) {
       try {
@@ -452,6 +460,7 @@ export function useFridaySocket(): UseFridaySocketReturn {
   }, [sendTurn, liveTranscript]);
 
   const toggleListening = useCallback(() => {
+    if (isTransitioningRef.current) return;
     if (orbState === "listening") {
       stopListening();
     } else {

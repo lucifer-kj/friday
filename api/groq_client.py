@@ -104,5 +104,8 @@ async def stream_groq(system_prompt: str, user_prompt: str) -> AsyncGenerator[st
                             yield content
                     except json.JSONDecodeError:
                         continue
+    except asyncio.CancelledError:
+        logger.info("[Groq Stream Aborted] In-flight HTTP request cancelled by user interruption.")
+        raise
     except Exception as e:
         logger.error(f"Groq stream error: {e}")

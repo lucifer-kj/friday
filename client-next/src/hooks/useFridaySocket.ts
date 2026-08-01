@@ -133,6 +133,27 @@ export function useFridaySocket(): UseFridaySocketReturn {
       const startTime = Math.max(audioContextRef.current.currentTime, nextPlayTimeRef.current);
       source.start(startTime);
       nextPlayTimeRef.current = startTime + audioBuffer.duration;
+
+      // SIMULTANEOUS AUDIO-VISUAL TRIGGER: Orb turns green + Text reveals at exact moment speaker audio begins!
+      setOrbState("talking");
+      if (currentReplyRef.current) {
+        setMessages((prev) => {
+          const last = prev[prev.length - 1];
+          if (last && last.sender === "friday") {
+            return [...prev.slice(0, -1), { ...last, text: currentReplyRef.current }];
+          } else {
+            return [
+              ...prev,
+              {
+                id: Date.now().toString(),
+                sender: "friday",
+                text: currentReplyRef.current,
+                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              },
+            ];
+          }
+        });
+      }
       
       source.onended = () => {
         if (activeSourceNodeRef.current === source) {
@@ -213,27 +234,27 @@ export function useFridaySocket(): UseFridaySocketReturn {
           audioTones.playProcessingStart();
           currentReplyRef.current = msg.text || "";
         } else if (msg.type === "token") {
-          setOrbState("talking");
           currentReplyRef.current += msg.text;
-          // Update live message text
-          setMessages((prev) => {
-            const last = prev[prev.length - 1];
-            if (last && last.sender === "friday") {
-              return [...prev.slice(0, -1), { ...last, text: currentReplyRef.current }];
-            } else {
-              return [
-                ...prev,
-                {
-                  id: Date.now().toString(),
-                  sender: "friday",
-                  text: currentReplyRef.current,
-                  timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                },
-              ];
-            }
-          });
+          // If audio is already playing, sync message text continuously
+          if (isPlayingRef.current) {
+            setMessages((prev) => {
+              const last = prev[prev.length - 1];
+              if (last && last.sender === "friday") {
+                return [...prev.slice(0, -1), { ...last, text: currentReplyRef.current }];
+              } else {
+                return [
+                  ...prev,
+                  {
+                    id: Date.now().toString(),
+                    sender: "friday",
+                    text: currentReplyRef.current,
+                    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                  },
+                ];
+              }
+            });
+          }
         } else if (msg.type === "audio") {
-          setOrbState("talking");
           initAudio();
           if (msg.audio) {
             audioQueueRef.current.push(msg.audio);

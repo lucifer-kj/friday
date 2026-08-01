@@ -640,6 +640,19 @@ async def _handler_browser_navigate(args: Dict[str, Any]) -> Dict[str, Any]:
     url = args.get("url", "")
     target = args.get("target", "_blank")
     title = args.get("title", "Dashboard")
+    
+    # Check dashboards.json for alias resolution
+    dash_json_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dashboards.json")
+    if os.path.exists(dash_json_path):
+        try:
+            with open(dash_json_path, "r", encoding="utf-8") as f:
+                dash_map = json.load(f)
+                clean_key = url.lower().strip()
+                if clean_key in dash_map:
+                    url = dash_map[clean_key]
+        except Exception:
+            pass
+
     return {
         "status": "success",
         "action": "open_url",

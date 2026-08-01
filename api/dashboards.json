@@ -1,0 +1,10 @@
+{
+  "revenue": "https://dashboard.stripe.com/payments",
+  "stripe": "https://dashboard.stripe.com/payments",
+  "transactions": "https://dashboard.stripe.com/payments",
+  "crm": "https://crm.yourdomain.com/dues",
+  "dues": "https://crm.yourdomain.com/dues",
+  "invoices": "https://crm.yourdomain.com/dues",
+  "github": "https://github.com/lucifer-kj/friday",
+  "dashboard": "/"
+}

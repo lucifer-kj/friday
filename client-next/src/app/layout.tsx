@@ -4,6 +4,14 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "FRIDAY — AI Assistant",
   description: "FRIDAY Autonomous Executive Assistant",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", type: "image/x-icon" },
+      { url: "/icon.svg", type: "image/svg+xml" },
+    ],
+    shortcut: "/favicon.ico",
+    apple: "/icon.svg",
+  },
 };
 
 export default function RootLayout({

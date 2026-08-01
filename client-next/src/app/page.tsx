@@ -7,6 +7,7 @@ import DashboardView from "@/components/views/DashboardView";
 import SystemVitalsView from "@/components/views/SystemVitalsView";
 import VoiceLabView from "@/components/views/VoiceLabView";
 import TasksView from "@/components/views/TasksView";
+import CronCalendarView from "@/components/views/CronCalendarView";
 import SettingsView from "@/components/views/SettingsView";
 import LogsView from "@/components/views/LogsView";
 
@@ -72,6 +73,12 @@ export default function Home() {
         {activeTab === "TASKS" && (
           <div className="flex-1 overflow-y-auto p-4 sm:p-6">
             <TasksView />
+          </div>
+        )}
+
+        {activeTab === "CRON CALENDAR" && (
+          <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+            <CronCalendarView />
           </div>
         )}
 

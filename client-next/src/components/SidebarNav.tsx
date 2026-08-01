@@ -13,6 +13,7 @@ import {
   ChevronRight,
   Menu,
   X,
+  Calendar,
 } from "lucide-react";
 
 export interface TabItem {
@@ -26,6 +27,7 @@ export const NAV_TABS: TabItem[] = [
   { id: "DASHBOARD", label: "Dashboard", shortLabel: "DASH", icon: LayoutDashboard },
   { id: "VOICE LAB", label: "Voice Lab", shortLabel: "VOICE", icon: Mic },
   { id: "TASKS", label: "Tasks", shortLabel: "TASKS", icon: CheckSquare },
+  { id: "CRON CALENDAR", label: "Cron Calendar", shortLabel: "CRON", icon: Calendar },
   { id: "SYSTEM VITALS", label: "System Vitals", shortLabel: "VITALS", icon: Activity },
   { id: "SETTINGS", label: "Settings", shortLabel: "SETT", icon: Settings },
   { id: "SUPPORT", label: "Support", shortLabel: "SUPP", icon: HelpCircle },

@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
+import logoImg from "../../public/logo.png";
 import {
   LayoutDashboard,
   Mic,
@@ -80,8 +82,7 @@ export function SidebarNav({
       {/* Mobile Top App Bar (visible < md) */}
       <div className="md:hidden flex items-center justify-between px-4 py-3 bg-zinc-950/70 border-b border-zinc-900/60 w-full z-40 shrink-0 select-none backdrop-blur-md">
         <div className="flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="FRIDAY Logo" className="w-8 h-8 object-contain shrink-0 drop-shadow-md" />
+          <Image src={logoImg} alt="FRIDAY Logo" className="w-8 h-8 object-contain shrink-0 drop-shadow-md" priority />
           <span className="font-serif text-xl font-light tracking-wide text-white">
             FRIDAY
           </span>
@@ -108,8 +109,7 @@ export function SidebarNav({
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-zinc-900">
                 <div className="flex items-center gap-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/logo.png" alt="FRIDAY Logo" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
+                  <Image src={logoImg} alt="FRIDAY Logo" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" priority />
                   <span className="font-serif text-2xl font-light text-white tracking-wide">
                     FRIDAY
                   </span>
@@ -161,16 +161,14 @@ export function SidebarNav({
         <div className={`flex items-center justify-between border-b border-zinc-900/60 h-16 shrink-0 ${isCollapsed ? "px-2 py-3" : "p-4"}`}>
           {!isCollapsed ? (
             <div className="flex items-center gap-3 min-w-0">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt="FRIDAY Logo" className="w-10 h-10 object-contain shrink-0 filter drop-shadow-md" />
+              <Image src={logoImg} alt="FRIDAY Logo" className="w-10 h-10 object-contain shrink-0 filter drop-shadow-md" priority />
               <span className="font-serif text-2xl font-light tracking-wide text-white truncate">
                 FRIDAY
               </span>
             </div>
           ) : (
             <div className="w-full flex items-center justify-center cursor-pointer" onClick={onToggleCollapse} title="FRIDAY">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt="FRIDAY Logo" className="w-10 h-10 object-contain shrink-0 filter drop-shadow-md hover:scale-105 transition-transform" />
+              <Image src={logoImg} alt="FRIDAY Logo" className="w-10 h-10 object-contain shrink-0 filter drop-shadow-md hover:scale-105 transition-transform" priority />
             </div>
           )}
           {!isCollapsed && (

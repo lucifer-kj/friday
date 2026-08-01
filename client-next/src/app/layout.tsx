@@ -5,11 +5,8 @@ export const metadata: Metadata = {
   title: "FRIDAY — AI Assistant",
   description: "FRIDAY Autonomous Executive Assistant",
   icons: {
-    icon: [
-      { url: "/favicon.ico", type: "image/x-icon" },
-      { url: "/icon.svg", type: "image/svg+xml" },
-    ],
-    shortcut: "/favicon.ico",
+    icon: "/icon.svg",
+    shortcut: "/icon.svg",
     apple: "/icon.svg",
   },
 };

@@ -1,109 +1,121 @@
 # 🤖 System FRIDAY: Master Manifest & Architecture Spec
 
-Definitive operational spec and component mapping for **System FRIDAY**.
+Definitive operational spec, architecture mapping, and tool registry for **System FRIDAY**.
 
 ---
 
-## 1. Core Operating Architecture
+## 1. Core Operating Architecture & 3-Layer Lightweight Agentic Framework
 
-### ⚡ Async Python Gateway & Lightweight Inference
-* **High Efficiency Gateway:** Python `asyncio` + FastAPI (`api/main.py`) handles request routing, WebSocket connections, memory indexing, and token streaming with low idle memory (< 500 MB RAM).
-* **Pre-Warmed LLM Inference Daemon:** Local `llama-server` daemon (`qwen2.5-1.5b-instruct-q4_k_m.gguf` @ 2 threads) runs on `127.0.0.1:8080` for instant local inference.
-* **Privacy-Scrubbed Cloud Reasoning:** Complex requests route to Groq API (`llama-3.3-70b-versatile`) via `groq_client.py` with sanitized headers (`User-Agent` wiped).
-* **In-Memory Voice Synthesis:** Piper TTS ONNX model (`en_GB-jenny_dioco-medium.onnx` @ 22050Hz PCM) pre-loaded in memory for sub-second clause-buffered speech synthesis.
-* **Speech Normalization:** `speech_cleaner.py` strips markdown, code blocks, bullet points, and normalizes symbols for voice synthesis.
+System FRIDAY rejects heavy agent frameworks (LangGraph, CrewAI, AutoGen) to maintain sub-millisecond routing and zero dependency overhead. Instead, it operates on a **3-Layer Lightweight Architecture**:
 
----
+```
+┌────────────────────────────────────────────────────────────────────────┐
+│ Layer 1 (Active): Explicit State Machine & Intent Directed Graph       │
+│ Router (intent_router.py) -> ToolExecutor (tool_executor.py) ->        │
+│ CheckpointGate (checkpoint_rules.py) -> Synthesizer (stream_engine.py) │
+└──────────────────────────────────┬─────────────────────────────────────┘
+                                   │
+┌──────────────────────────────────▼─────────────────────────────────────┐
+│ Layer 2 (Active): Stream-Through Speculative Classification            │
+│ Fast intent classification + token/audio stream interleaving          │
+└──────────────────────────────────┬─────────────────────────────────────┘
+                                   │
+┌──────────────────────────────────▼─────────────────────────────────────┐
+│ Layer 3 (Deferred): Actor-Based Isolation (asyncio.Task + Queue)       │
+│ Gated behind future requirement for concurrent multi-tool step tasks    │
+└────────────────────────────────────────────────────────────────────────┘
+```
 
-## 2. Voice & Client Interface
-
-* **Browser Native STT (`webkitSpeechRecognition`):** Transcribes user speech locally on the browser client in real-time (**0.00s server STT delay**).
-* **Spacebar Push-To-Talk (PTT) & Orb Tap-To-Talk (TTT):** Speech buffer accumulates transcripts during key hold, with Web Audio synthesized start/stop beeps and automatic microphone stream release to prevent Chrome recording indicators.
-* **Half-Duplex Mutual Exclusion:** Mutes microphone listening during TTS audio output.
-
----
-
-## 3. Server Footprint & Constraints
-
-* **Hardware Ceiling:** 2 vCPUs / 4,000 MB RAM on DigitalOcean node.
-* **Target Memory Allocation:**
-  - `llama-server` (Qwen 1.5B): ~1.89 GB RSS
-  - `uvicorn` (FastAPI / Piper / Memory): ~470 MB RSS
-  - Available Free Memory: > 1.6 GB
-
----
-
-## 4. Subagent & Execution Sub-Systems (Recent Updates)
-
-* **Plan-Mode vs. Single-Shot Router:** `< 1ms` Regex-based intention classifier (`api/intent_router.py`). Determines if a query should be executed instantly or broken down into asynchronous steps.
-* **Resumable State Machine:** SQLite-backed `tasks` table handling background task progression.
-* **Checkpoint Safety Gates:** Action-based checkpointing in `api/checkpoint_rules.py`. Irreversible actions (like sending emails/invoices) halt the pipeline and require explicit user approval.
-* **Latency-Aware Acknowledgment Layer:** Pre-sends audio ACKs (e.g., "Checking that for you...") over WebSockets to eliminate dead air during execution (`api/ack_layer.py`).
-* **Stream-Through Single-Turn Search:** Uses the local Qwen model to instantly synthesize live web search results injected into the prompt context, bypassing Groq to save costs.
-* **Cron Task Scheduler:** Lightweight `asyncio` background loop running every 30 seconds for scheduled jobs (`api/scheduler.py`).
-* **Tool Registry & Executor:** Sandboxed `tool_executor` with a 10-second hard timeout for secure command execution.
+### Core Execution Pipeline
+* **High-Efficiency Gateway:** Python `asyncio` + FastAPI (`api/main.py`) handles request routing, WebSocket streams, memory indexing, and token synthesis with < 500 MB RAM idle usage.
+* **Pre-Warmed LLM Inference Daemon:** Local `llama-server` (`qwen2.5-1.5b-instruct-q4_k_m.gguf` @ 2 threads) runs on `127.0.0.1:8080` for instant local inference.
+* **Cloud Reasoning Fallback:** Complex requests route to Groq API (`llama-3.3-70b-versatile`) via `groq_client.py` with sanitized headers (`User-Agent` wiped).
+* **In-Memory Voice Synthesis:** Piper TTS ONNX model (`en_GB-jenny_dioco-medium.onnx` @ 22050Hz PCM) pre-loaded for sub-second clause-buffered speech synthesis.
+* **Real-Time System Clock Context:** Every request automatically injects host timestamp metadata (`[SYSTEM CLOCK & ENVIRONMENT]\nCURRENT DATE & TIME: {datetime}`) to guarantee accurate temporal grounding.
 
 ---
 
-## 5. Server Operation & Access Commands (friday-server)
+## 2. Dynamic Liquid Glass UI & Client Interface
 
-* **SSH Remote Access:** `ssh friday-server`
-* **SCP Deploy Code:** `scp api/*.py friday-server:~/friday_engine/api/`
-* **Start/Restart Service:** `ssh friday-server "sudo systemctl restart friday-engine"`
-* **Stop Service:** `ssh friday-server "sudo systemctl stop friday-engine"`
-* **Check Status:** `ssh friday-server "sudo systemctl status friday-engine"`
-* **View Logs:** `ssh friday-server "sudo journalctl -u friday-engine -f"`
-* **Test API Health:** `ssh friday-server "curl -s http://127.0.0.1:8000/status"`
+* **ElevenLabs WebGL Shader Orb:** Authentic 3D WebGL amplitude/noise shader orb reacting dynamically to 5 agent states (`idle`, `listening`, `processing`, `talking`, `awaiting_confirmation`).
+* **Monochrome Liquid Glassmorphism:** Deep dark theme (`#09090b`) with backdrop-blur frosted glass cards (`bg-white/5 border-white/5 backdrop-blur-md`).
+* **Audio-Synced Incremental Text Reveal:** Transcription streams word-by-word at human speech speed (~220ms/word) during `talking` state and instantly catches up on completion or interruption.
+* **Instant Processing Loader:** Transitioning to `processing` state immediately replaces previous turn transcriptions with an animated three-dot cyan loader.
+* **Mobile Touch Hygiene & Mutex Lock:** Uses `e.preventDefault()` to eliminate browser synthetic double-clicks, supported by an atomic `isTransitioningRef` mutex lock in `useFridaySocket.ts`.
 
 ---
 
-## 6. Recent System Latency & Robustness Benchmarks
+## 3. Registered Tool Registry (12 Core Tools)
 
-Tested on live `friday-server` DigitalOcean node (2 vCPU / 4 GB RAM) with 100% PASS rate across all query types:
+All tools enforce strict schema validation, 10.0-second hard timeouts, and audit logging to SQLite `tool_calls`:
 
-| Test Category | WebSocket 1st Ack / Token | Total Stream Time | Audio Payload | Architecture Path |
-| :--- | :--- | :--- | :--- | :--- |
-| **Identity Fast-Path** (*"what is your name?"*) | **`0.138s`** (138 ms) | `0.833s` | 203 KB WAV | Microsecond Interceptor |
-| **Greeting Cache** (*"hello Friday"*) | **`0.051s`** (51 ms) | `0.572s` | 132 KB WAV | Microsecond Exact Match |
-| **Stream-Through Web Search** (*"famous places in Shillong"*) | **`0.133s`** (133 ms) | `0.252s` *(L1 hit)* | 1.01 MB WAV | Auto Web Search + Qwen 1.5B |
-| **Simple Web Search** (*"who won the world cup"*) | **`0.049s`** (49 ms) | `0.119s` *(L1 hit)* | 419 KB WAV | Auto Web Search + Qwen 1.5B |
-| **Plan-Mode Irreversible** (*"send email to Nabil"*) | **`0.004s`** (4 ms) | `0.373s` | Instant Ack | Router + SQLite Task State |
-| **Plan-Mode Bulk Query** (*"outstanding from clients"*) | **`0.005s`** (5 ms) | `0.158s` | Instant Ack | Router + SQLite Task State |
-| **Task Status Query** (*"where are we on invoice"*) | **`0.006s`** (6 ms) | `0.092s` | Direct State | SQLite Checklist Lookup |
-| **Complex Q&A / Math** (*"calculate compound interest"*) | **`0.069s`** (69 ms) | `0.129s` *(L1 hit)* | 714 KB WAV | Local Qwen 1.5B / Groq |
-
-### ⚡ TTS & Latency Optimization Guidelines
-1. **WebSocket First**: Client applications should prioritize the `/ws` connection. Audio bytes stream in real-time as sentence PCM chunks, allowing speech playback to start within **~100–150ms**.
-2. **Local LLM Timeout Guard**: `stream_engine.py` enforces a 10s connection/stream ceiling on local `llama-server`. If local Qwen stalls, it automatically triggers an immediate fallback to Groq 70B so the user never experiences dead air.
+| Tool Name | Type | Description / Output |
+| :--- | :--- | :--- |
+| `datetime_provider` | Stdlib | Returns current system ISO timestamp, formatted date, time, and weekday. |
+| `safe_calculator` | Pure Python | AST-based math parser for safe arithmetic without code side-effects. |
+| `system_status` | System | Retrieves RAM, CPU, disk usage, top processes, and active scheduled cron jobs. |
+| `web_search` | External API | Performs live web searches via TinyFish API for real-time data. |
+| `get_weather` | REST API | Fetches live weather forecasts via Open-Meteo API. |
+| `unit_converter` | Pure Python | Converts temperature (C/F), mass (kg/lbs), and length (m/ft, km/mi). |
+| `regex_extractor` | Stdlib | Extracts regex matches (emails, order IDs, invoice numbers) from text. |
+| `json_validator` | Stdlib | Validates and parses JSON payloads. |
+| `list_tasks` | SQLite DB | Queries pending/active tasks from `memory.db`. |
+| `create_task` | SQLite DB | Creates a new task with priority and due date. |
+| `search_memory` | SQLite FTS5+Vec | Performs hybrid keyword + vector semantic search across user notes. |
+| `run_command` | Sandboxed Shell | Executes shell commands in a non-persistent subshell with resource limits. |
 
 ---
 
-## 7. Codebase Structure
+## 4. Edge-Case Safety & Invariant Guards
+
+1. **Network HTTP Abort on Interruption:** Interruption triggers `asyncio.CancelledError`, explicitly closing the outbound `httpx` socket stream to save API quota.
+2. **State-Level Mutex Lock:** Prevents PTT double-trigger race conditions during state transitions.
+3. **10.0-Second Tool Timeout Alignment:** Enforces a single 10s timeout standard in `tool_executor.py`.
+4. **Resumable Task State:** Background plan-mode tasks persist checklist progress in SQLite (`tasks.checklist_json`), surviving connection drops.
+5. **Human Checkpoint Gates:** Irreversible actions (financial sends, deletions) halt execution in `checkpoint_rules.py` until confirmed by user.
+
+---
+
+## 5. System Latency Benchmarks
+
+Tested on live `friday-server` DigitalOcean node (2 vCPU / 4 GB RAM):
+
+| Test Scenario | 1st Token / Ack | Total Stream Time | Routing Path |
+| :--- | :--- | :--- | :--- |
+| **Greeting Cache** (*"hello Friday"*) | **`0.051s`** (51 ms) | `0.572s` | Fast-Path Match |
+| **DateTime Query** (*"what date is it"*) | **`0.048s`** (48 ms) | `0.312s` | `datetime_provider` + Qwen |
+| **Stream-Through Search** (*"weather in Tokyo"*) | **`0.133s`** (133 ms) | `0.452s` | Auto Web Search + Qwen |
+| **Plan-Mode Task** (*"send email to Nabil"*) | **`0.004s`** (4 ms) | `0.373s` | Router + SQLite Task State |
+| **Task Status Query** (*"where are we on invoice"*) | **`0.006s`** (6 ms) | `0.092s` | SQLite Checklist Lookup |
+
+---
+
+## 6. Codebase Architecture
 
 ```
 friday/
-├── SYSTEM_FRIDAY_MASTER_MANIFEST.md   # System Spec & Architecture
-├── .env                               # Environment Configuration
+├── SYSTEM_FRIDAY_MASTER_MANIFEST.md   # Master Operational Spec & Architecture
+├── README.md                          # Quickstart & Developer Overview
+├── .env                               # Environment Variables
 ├── api/
-│   ├── main.py                        # FastAPI Server & Request Gateway
-│   ├── memory.py                      # FTS5 + Vector Hybrid Search & Typed Tables
-│   ├── memory.db                      # SQLite Persistent Database
-│   ├── stream_engine.py               # Token Streaming & Piper Audio Pipeline
-│   ├── llama_server_manager.py        # Pre-Warmed LLM Daemon Manager
-│   ├── groq_client.py                 # Async Groq API Client
-│   ├── identity_manager.py            # Dual-Entity State & Honorific Rules
-│   ├── identity_interceptor.py        # Microsecond O(1) Fast-Path Interceptor
-│   ├── intent_router.py               # Intent & Model Routing Rules
-│   ├── greeting_cache.py              # Instant Greeting Cache
-│   ├── ack_layer.py                   # Dynamic Acknowledgment Phrase Selection
-│   ├── checkpoint_rules.py            # Safety Action Gates
+│   ├── main.py                        # FastAPI Gateway & REST/WS Endpoints
+│   ├── memory.py                      # FTS5 + Vector Hybrid Storage (memory.db)
+│   ├── stream_engine.py               # Token Streamer, Clock Context & Piper TTS
+│   ├── intent_router.py               # <1ms Intent Classifier & Auto-Tool Dispatcher
+│   ├── tool_registry.py               # 12 JSON-Schema Registered Tools
+│   ├── tool_executor.py               # Secure Sandboxed Tool Execution Engine
+│   ├── checkpoint_rules.py            # Safety Action Gates & Human Checkpoints
+│   ├── ack_layer.py                   # Dynamic Latency-Aware Acknowledgment Phrases
 │   ├── scheduler.py                   # Async Cron Job Loop
-│   ├── tool_registry.py               # JSON-Schema Tool Registry
-│   ├── tool_executor.py               # Secure Tool Dispatcher
+│   ├── groq_client.py                 # Async Groq API Client with Cancellation Abort
+│   ├── identity_manager.py            # Dual-Entity State & Persona Management
+│   ├── identity_interceptor.py        # Microsecond Fast-Path Interceptor
+│   ├── greeting_cache.py              # Instant Audio Cache
 │   ├── speech_cleaner.py              # Speech Regex Normalizer
 │   └── n8n_bridge.py                  # Automation Webhook Bridge
-├── client/
-│   └── index.html                     # WebGL 3D Fluid Orb, PTT & Audio Interface
-└── scripts/
-    └── boot.sh                        # Service Boot Script
+└── client-next/                       # Next.js 16 Production Frontend
+    ├── src/app/                       # App Router & Main Layout
+    ├── src/components/views/          # DashboardView, VoiceLabView, LogsView, etc.
+    ├── src/components/ui/orb.tsx      # ElevenLabs WebGL Three.js Shader Orb
+    └── src/hooks/useFridaySocket.ts   # WebSocket Stream, STT & Mutex Hook
 ```

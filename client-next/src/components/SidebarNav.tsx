@@ -74,10 +74,10 @@ export function SidebarNav({
     <>
       {/* Mobile Top App Bar (visible < md) */}
       <div className="md:hidden flex items-center justify-between px-4 py-3 bg-zinc-950/70 border-b border-zinc-900/60 w-full z-40 shrink-0 select-none backdrop-blur-md">
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/logo.png" alt="FRIDAY Logo" className="w-8 h-8 object-contain shrink-0 drop-shadow-md" />
-          <span className="font-serif text-xl font-light tracking-wide text-white">
+          <img src="/logo.png" alt="FRIDAY Logo" className="w-10 h-10 object-contain shrink-0 drop-shadow-md" />
+          <span className="font-serif text-2xl font-light tracking-wide text-white">
             FRIDAY
           </span>
         </div>
@@ -102,10 +102,10 @@ export function SidebarNav({
           >
             <div>
               <div className="flex items-center justify-between pb-4 border-b border-zinc-900">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3.5">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src="/logo.png" alt="FRIDAY Logo" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
-                  <span className="font-serif text-2xl font-light text-white tracking-wide">
+                  <img src="/logo.png" alt="FRIDAY Logo" className="w-12 h-12 object-contain shrink-0 drop-shadow-md" />
+                  <span className="font-serif text-3xl font-light text-white tracking-wide">
                     FRIDAY
                   </span>
                 </div>
@@ -149,23 +149,23 @@ export function SidebarNav({
       {/* Desktop Sidebar (visible >= md) */}
       <aside
         className={`hidden md:flex h-full flex-col bg-zinc-950/40 text-zinc-400 font-sans select-none transition-all duration-300 ease-in-out border-r border-zinc-900/60 z-30 shrink-0 backdrop-blur-lg transform-gpu ${
-          isCollapsed ? "w-16" : "w-56"
+          isCollapsed ? "w-20" : "w-64"
         }`}
       >
         {/* Header / Smart Title & Toggle */}
-        <div className="flex items-center justify-between p-4 border-b border-zinc-900/60 h-16 shrink-0">
+        <div className="flex items-center justify-between p-4 border-b border-zinc-900/60 h-20 shrink-0">
           {!isCollapsed ? (
-            <div className="flex items-center gap-3 min-w-0">
+            <div className="flex items-center gap-3.5 min-w-0">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt="FRIDAY Logo" className="w-9 h-9 object-contain shrink-0 filter drop-shadow-md" />
-              <span className="font-serif text-2xl font-light tracking-wide text-white truncate">
+              <img src="/logo.png" alt="FRIDAY Logo" className="w-12 h-12 object-contain shrink-0 filter drop-shadow-[0_4px_12px_rgba(255,255,255,0.15)]" />
+              <span className="font-serif text-2xl sm:text-3xl font-light tracking-wide text-white truncate">
                 FRIDAY
               </span>
             </div>
           ) : (
             <div className="mx-auto flex items-center justify-center cursor-pointer" onClick={onToggleCollapse} title="FRIDAY">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src="/logo.png" alt="FRIDAY Logo" className="w-9 h-9 object-contain shrink-0 filter drop-shadow-md hover:scale-110 transition-transform" />
+              <img src="/logo.png" alt="FRIDAY Logo" className="w-11 h-11 object-contain shrink-0 filter drop-shadow-[0_4px_12px_rgba(255,255,255,0.15)] hover:scale-110 transition-transform duration-300" />
             </div>
           )}
           {!isCollapsed && (

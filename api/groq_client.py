@@ -18,11 +18,30 @@ VOCAL_FILLERS: list[str] = [
     "Right on it, sir. Computing the solution."
 ]
 
+def get_groq_api_key() -> str:
+    key = os.environ.get('GROQ_API_KEY', '')
+    if key:
+        return key
+    env_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".env"))
+    if os.path.exists(env_path):
+        try:
+            with open(env_path, "r", encoding="utf-8") as f:
+                for line in f:
+                    line = line.strip()
+                    if line.startswith("GROQ_API_KEY="):
+                        val = line.split("=", 1)[1].strip('"\'')
+                        if val:
+                            os.environ['GROQ_API_KEY'] = val
+                            return val
+        except Exception:
+            pass
+    return ''
+
 def get_random_vocal_filler() -> str:
     return random.choice(VOCAL_FILLERS)
 
 async def query_groq(system_prompt: str, user_prompt: str) -> dict:
-    api_key = os.environ.get('GROQ_API_KEY', '')
+    api_key = get_groq_api_key()
     if not api_key:
         logger.warning("GROQ_API_KEY is not set.")
         return {'success': False, 'content': '', 'error': 'GROQ_API_KEY is empty.', 'latency': 0.0}
@@ -62,7 +81,7 @@ async def query_groq(system_prompt: str, user_prompt: str) -> dict:
         return {'success': False, 'content': '', 'error': str(e), 'latency': 0.0}
 
 async def stream_groq(system_prompt: str, user_prompt: str) -> AsyncGenerator[str, None]:
-    api_key = os.environ.get('GROQ_API_KEY', '')
+    api_key = get_groq_api_key()
     if not api_key:
         logger.warning("GROQ_API_KEY is not set.")
         return

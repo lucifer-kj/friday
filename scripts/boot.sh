@@ -42,6 +42,9 @@ fi
 
 # Start uvicorn server (which dynamically manages llama-server startup/shutdown)
 cd "$ROOT_DIR"
+echo "Checking system memory & swap status..."
+free -h || true
+
 echo "Starting Friday Engine on 0.0.0.0:${PORT}..."
 
 if [ -f "$HOME/friday_engine/venv/bin/uvicorn" ]; then

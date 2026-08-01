@@ -39,11 +39,14 @@ def start_llama_server() -> subprocess.Popen:
     if not os.path.exists(LLAMA_MODEL):
         raise FileNotFoundError(f"Model not found at {LLAMA_MODEL}")
 
+    # Note: On a 2 vCPU box, reserving both cores for llama-server inference starves
+    # FastAPI, embeddings, and Piper TTS of CPU time under concurrent load.
+    # We use -t 1 to trade a bit of inference throughput for responsiveness across the rest of the stack.
     cmd = [
         LLAMA_SERVER_BIN,
         "-m", LLAMA_MODEL,
         "-c", "2048",
-        "-t", "2",
+        "-t", "1",
         "-n", "256",
         "--temp", "0.2",
         "--cont-batching",

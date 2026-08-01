@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { Mic, Paperclip, Type, Send, X, FileText, FileCode } from "lucide-react";
+import { Mic, Paperclip, Type, Send, X, FileText, FileCode, Loader2 } from "lucide-react";
 import { audioTones } from "@/utils/audioTones";
 
 export interface StagedFile {
@@ -25,6 +25,10 @@ export interface OrbInputWidgetProps {
 }
 
 export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidgetProps) {
+  const isIOS = typeof navigator !== "undefined" && /iPad|iPhone|iPod/.test(navigator.userAgent) && !(window as any).MSStream;
+  const isAndroid = typeof navigator !== "undefined" && /Android/.test(navigator.userAgent);
+  const isMobile = isIOS || isAndroid;
+
   const [isHovered, setIsHovered] = useState(false);
   const [isLockedOpen, setIsLockedOpen] = useState(false);
   const [showTextInput, setShowTextInput] = useState(false);
@@ -32,6 +36,8 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
   const [attachments, setAttachments] = useState<StagedFile[]>([]);
   const [isRecording, setIsRecording] = useState(false);
   const [recordingDuration, setRecordingDuration] = useState(0);
+  const [isTranscribing, setIsTranscribing] = useState(false);
+  const [sttError, setSttError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -48,6 +54,7 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
       if (
         e.code === "Space" &&
         !isRecording &&
+        !isTranscribing &&
         document.activeElement?.tagName !== "INPUT" &&
         document.activeElement?.tagName !== "TEXTAREA" &&
         !showTextInput
@@ -70,7 +77,7 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
-  }, [isRecording, showTextInput]);
+  }, [isRecording, isTranscribing, showTextInput]);
 
   // Click outside to close widget
   useEffect(() => {
@@ -137,9 +144,10 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
 
   const startVoiceRecording = async (e?: React.SyntheticEvent) => {
     if (e) e.preventDefault();
-    if (isRecording) return;
+    if (isRecording || isTranscribing) return;
 
     try {
+      setSttError(null);
       audioTones.playPttStart();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       audioChunksRef.current = [];
@@ -158,11 +166,11 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
         setRecordingDuration((prev) => prev + 1);
       }, 1000);
 
-      // Web Speech API
+      // Web Speech API - Desktop only
       const SpeechRecognition =
         (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
 
-      if (SpeechRecognition) {
+      if (SpeechRecognition && !isMobile) {
         const recognition = new SpeechRecognition();
         recognition.continuous = true;
         recognition.interimResults = true;
@@ -187,30 +195,84 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     if (e) e.preventDefault();
     if (mediaRecorderRef.current && isRecording) {
       audioTones.playPttRelease();
-      const rec = mediaRecorderRef.current as any;
+      const recorder = mediaRecorderRef.current;
+      const rec = recorder as any;
       if (rec._speechRec) {
         try {
           rec._speechRec.stop();
         } catch {}
       }
-      mediaRecorderRef.current.stop();
-      mediaRecorderRef.current.stream.getTracks().forEach((track) => track.stop());
-      setIsRecording(false);
-      if (timerRef.current) clearInterval(timerRef.current);
 
-      setTimeout(() => {
-        handleSubmit(undefined, true);
-      }, 300);
+      if (isMobile) {
+        setIsTranscribing(true);
+        recorder.onstop = async () => {
+          try {
+            const usedMime = recorder.mimeType || "audio/webm";
+            const ext = usedMime.includes("mp4") ? "mp4" : usedMime.includes("ogg") ? "ogg" : "webm";
+            const audioBlob = new Blob(audioChunksRef.current, { type: usedMime });
+
+            const formData = new FormData();
+            formData.append("file", audioBlob, `recording.${ext}`);
+
+            const response = await fetch("/stt/transcribe", {
+              method: "POST",
+              body: formData,
+            });
+
+            if (!response.ok) {
+              const errJson = await response.json().catch(() => ({}));
+              throw new Error(errJson.error || `Server error ${response.status}`);
+            }
+
+            const data = await response.json();
+            if (data.text) {
+              const transcribedText = data.text.trim();
+              if (transcribedText) {
+                let updatedText = "";
+                setText((prev) => {
+                  updatedText = prev ? `${prev} ${transcribedText}` : transcribedText;
+                  return updatedText;
+                });
+                setIsTranscribing(false);
+                handleSubmit(undefined, true, updatedText || transcribedText);
+                return;
+              }
+            }
+            setIsTranscribing(false);
+            handleSubmit(undefined, true);
+          } catch (err: any) {
+            console.warn("Mobile STT transcription error:", err);
+            setSttError(err.message || "Voice transcription failed.");
+            setIsTranscribing(false);
+            // Do NOT call handleSubmit on failure — let user retry or type manually
+          }
+        };
+
+        recorder.stop();
+        recorder.stream.getTracks().forEach((track) => track.stop());
+        setIsRecording(false);
+        if (timerRef.current) clearInterval(timerRef.current);
+      } else {
+        recorder.stop();
+        recorder.stream.getTracks().forEach((track) => track.stop());
+        setIsRecording(false);
+        if (timerRef.current) clearInterval(timerRef.current);
+
+        setTimeout(() => {
+          handleSubmit(undefined, true);
+        }, 300);
+      }
     }
   };
 
-  const handleSubmit = (e?: React.FormEvent, forceSubmit?: boolean) => {
+  const handleSubmit = (e?: React.FormEvent, forceSubmit?: boolean, overrideText?: string) => {
     if (e) e.preventDefault();
-    if (!text.trim() && attachments.length === 0) return;
+    const currentText = overrideText !== undefined ? overrideText : text;
+    if (!currentText.trim() && attachments.length === 0) return;
 
     audioTones.playProcessingStart();
 
-    let combinedPrompt = text.trim();
+    let combinedPrompt = currentText.trim();
 
     if (attachments.length > 0) {
       const fileSummaries = attachments
@@ -226,14 +288,14 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
         .join("\n\n");
 
       combinedPrompt = `[STAGED ATTACHMENTS & REFERENCE MATERIAL]\n${fileSummaries}\n\n[USER INSTRUCTION]\n${
-        text.trim() || "Analyze attached reference material."
+        currentText.trim() || "Analyze attached reference material."
       }`;
     }
 
     onSendMessage({
-      text: text.trim(),
+      text: currentText.trim(),
       attachments,
-      isLongContent,
+      isLongContent: currentText.length > 300 || currentText.includes("\n\n"),
       combinedPrompt,
     });
 
@@ -241,6 +303,7 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
     setAttachments([]);
     setShowTextInput(false);
     setIsLockedOpen(false);
+    setSttError(null);
   };
 
   const handleKeyDownTextarea = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -279,6 +342,15 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
         }`}
       >
         <div className="p-3">
+          {sttError && (
+            <div className="flex items-center justify-between gap-2 px-2 py-1 mb-2 bg-red-950/80 border border-red-800/80 rounded-lg text-[11px] text-red-300">
+              <span className="truncate">{sttError}</span>
+              <button onClick={() => setSttError(null)} className="hover:text-white">
+                <X className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+
           {attachments.length > 0 && (
             <div className="flex items-center gap-2 mb-3 pb-3 border-b border-zinc-800/80 overflow-x-auto">
               {attachments.map((att) => (
@@ -337,6 +409,9 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
           {isRecording && (
             <div className="absolute inset-0 rounded-full border-2 border-red-500 animate-ping opacity-60" />
           )}
+          {isTranscribing && (
+            <div className="absolute inset-0 rounded-full border-2 border-amber-400 animate-pulse opacity-80" />
+          )}
         </div>
 
         {/* Orbiting Planets */}
@@ -372,17 +447,26 @@ export function OrbInputWidget({ onSendMessage, disabled = false }: OrbInputWidg
         {/* Planet 3: Voice PTT (Desktop Mouse + Mobile Touch Support) */}
         <div
           style={micPlanetStyle}
-          className={`${planetClasses} ${isRecording ? "bg-red-500 text-white border-red-400" : ""}`}
+          className={`${planetClasses} ${
+            isRecording
+              ? "bg-red-500 text-white border-red-400"
+              : isTranscribing
+              ? "bg-amber-500/80 text-white border-amber-400 animate-pulse"
+              : ""
+          }`}
           onMouseDown={startVoiceRecording}
           onMouseUp={stopVoiceRecording}
           onTouchStart={startVoiceRecording}
           onTouchEnd={stopVoiceRecording}
           onTouchCancel={stopVoiceRecording}
         >
-          <Mic className={`w-4 h-4 ${isRecording ? "animate-pulse" : ""}`} />
+          {isTranscribing ? (
+            <Loader2 className="w-4 h-4 animate-spin" />
+          ) : (
+            <Mic className={`w-4 h-4 ${isRecording ? "animate-pulse" : ""}`} />
+          )}
         </div>
       </div>
     </div>
   );
 }
-

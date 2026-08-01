@@ -14,8 +14,8 @@ except ImportError:
     psutil = None
 
 from contextlib import asynccontextmanager
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import FileResponse, HTMLResponse, Response
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, UploadFile, File
+from fastapi.responses import FileResponse, HTMLResponse, Response, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -34,6 +34,7 @@ from typing import Optional, Any
 import tool_registry
 import tool_executor
 import scheduler
+import stt_client
 
 # Configure logging
 logging.basicConfig(
@@ -157,14 +158,25 @@ async def get_status():
         "total_mb": None, "available_mb": None,
         "used_mb": None, "percent": None
     }
+    swap_info = {
+        "total_mb": None, "free_mb": None,
+        "used_mb": None, "percent": None
+    }
     cpu_percent = None
     if psutil:
         vm = psutil.virtual_memory()
+        sm = psutil.swap_memory()
         ram_info = {
             "total_mb": round(vm.total / (1024 * 1024), 2),
             "available_mb": round(vm.available / (1024 * 1024), 2),
             "used_mb": round(vm.used / (1024 * 1024), 2),
             "percent": vm.percent,
+        }
+        swap_info = {
+            "total_mb": round(sm.total / (1024 * 1024), 2),
+            "free_mb": round(sm.free / (1024 * 1024), 2),
+            "used_mb": round(sm.used / (1024 * 1024), 2),
+            "percent": sm.percent,
         }
         cpu_percent = psutil.cpu_percent(interval=None)
 
@@ -186,6 +198,7 @@ async def get_status():
         "uptime": round(uptime, 2),
         "cpu_percent": cpu_percent if cpu_percent is not None else 0.0,
         "ram": ram_info,
+        "swap": swap_info,
         "services": {
             "uvicorn": "up",
             "llama_server": "up" if llama_healthy else "down",
@@ -197,6 +210,24 @@ async def get_status():
             "piper": stream_engine.get_piper_voice() is not None,
         },
     }
+
+
+# NOTE: Known gap — this endpoint currently has NO auth, matching the rest of main.py.
+# Access is restricted via Tailscale VPN network boundary. Auth is a separate task covering /tools/execute too.
+@app.post("/stt/transcribe")
+async def transcribe_audio_endpoint(file: UploadFile = File(...)):
+    audio_bytes = await file.read()
+    if len(audio_bytes) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Audio file size exceeds 10MB limit.")
+
+    filename = file.filename or "audio.webm"
+    content_type = file.content_type or "audio/webm"
+
+    res = await stt_client.transcribe_audio(audio_bytes, filename, content_type)
+    if not res["success"]:
+        return JSONResponse(status_code=502, content={"error": res["error"]})
+
+    return {"text": res["text"], "latency": res["latency"]}
 
 
 @app.get("/logs")

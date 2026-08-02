@@ -233,10 +233,31 @@ async def stream_pipeline(
     if "task_management" in jit_data.get("matched_skill_names", []):
         logger.info(f"[Auto Task] Triggering create_task for prompt: '{prompt_text}'")
         try:
-            task_res = await tool_executor.execute_tool("create_task", {"title": prompt_text, "priority": 2}, triggered_by="auto_reminder")
+            # Clean title prefix
+            clean_title = re.sub(r'^(can you|please|could you)?\s*(remind me to|remind me|add a task to|set a reminder to|i need to)\s*', '', prompt_text, flags=re.IGNORECASE).strip()
+            clean_title = clean_title.capitalize() if clean_title else prompt_text
+
+            # Relative due date calculation
+            now = datetime.datetime.now()
+            target_date = now
+            lower_p = prompt_text.lower()
+            if "tomorrow" in lower_p:
+                target_date = now + datetime.timedelta(days=1)
+            elif "friday" in lower_p:
+                days_ahead = (4 - now.weekday()) % 7
+                if days_ahead == 0: days_ahead = 7
+                target_date = now + datetime.timedelta(days=days_ahead)
+            elif "wednesday" in lower_p:
+                days_ahead = (2 - now.weekday()) % 7
+                if days_ahead == 0: days_ahead = 7
+                target_date = now + datetime.timedelta(days=days_ahead)
+            
+            due_str = target_date.strftime("%Y-%m-%d 09:00:00")
+
+            task_res = await tool_executor.execute_tool("create_task", {"title": clean_title, "priority": 2, "due_date": due_str}, triggered_by="auto_reminder")
             if task_res.get("status") == "success":
                 t_id = task_res.get("result", {}).get("task_id")
-                sys_prompt += f"\n\n[TASK CREATED IN DATABASE]\nTask #{t_id} has been created and saved in the database for: '{prompt_text}'.\nCRITICAL INSTRUCTION: Confirm to the user that Task #{t_id} is recorded in their task history and ask what specific time they'd like the reminder set for."
+                sys_prompt += f"\n\n[TASK CREATED IN DATABASE]\nTask #{t_id} ('{clean_title}') created in database for target date {due_str}.\nCRITICAL INSTRUCTION: Confirm to the user that Task #{t_id} ('{clean_title}') is recorded for {target_date.strftime('%A, %B %d')} and ask what specific time they'd like the alarm set for."
         except Exception as e:
             logger.warning(f"[Auto Task] create_task failed: {e}")
 

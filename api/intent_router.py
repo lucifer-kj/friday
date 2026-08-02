@@ -180,9 +180,6 @@ def classify_execution_mode(prompt: str) -> dict:
     if _RE_FINANCIAL_DESTRUCTIVE.search(lower_prompt):
         is_irreversible = True
         irreversible_reasons.append("financial/destructive action")
-    if _RE_CRON_SCHEDULE.search(lower_prompt):
-        is_irreversible = True
-        irreversible_reasons.append("cron/schedule registration")
 
     if is_irreversible:
         elapsed_ms = (time.perf_counter() - t0) * 1000

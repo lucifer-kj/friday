@@ -857,6 +857,32 @@ def update_task_checklist(task_id: int, checklist: list, current_step_id: int = 
     conn.close()
 
 
+def pop_completed_task_notifications() -> list[dict]:
+    """Retrieves tasks completed recently and marks them as notified."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    try:
+        # Migration for notified column
+        cursor.execute("ALTER TABLE tasks ADD COLUMN notified INT DEFAULT 0;")
+    except Exception:
+        pass
+
+    cursor.execute("""
+        SELECT id, title, completed_at FROM tasks
+        WHERE status = 'completed' AND (notified IS NULL OR notified = 0)
+        ORDER BY id DESC LIMIT 5
+    """)
+    rows = cursor.fetchall()
+    completed = []
+    for r in rows:
+        completed.append({"id": r["id"], "title": r["title"], "completed_at": r["completed_at"]})
+        cursor.execute("UPDATE tasks SET notified = 1 WHERE id = ?", (r["id"],))
+    
+    conn.commit()
+    conn.close()
+    return completed
+
+
 def get_task_status_by_query(query: str) -> Optional[dict]:
     """
     Searches tasks table for matching task title/description.

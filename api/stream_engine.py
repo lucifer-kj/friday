@@ -179,9 +179,18 @@ async def stream_pipeline(
     jit_data = skill_registry.get_jit_context(prompt_text)
     jit_header = f"[ACTIVE SKILLS]\n{jit_data['prompt_injections']}" if jit_data.get("prompt_injections") else ""
     
+    # Check for background completed tasks to merge naturally into assistant response
+    completed_tasks = memory.pop_completed_task_notifications()
+    task_notify_header = ""
+    if completed_tasks:
+        lines = [f"- Task #{t['id']} ('{t['title']}') completed successfully." for t in completed_tasks]
+        task_notify_header = f"[BACKGROUND COMPLETED TASKS]\n" + "\n".join(lines) + "\nCRITICAL INSTRUCTION: Naturally mention or merge these task completions into your response if relevant to the turn."
+
     sys_prompt = f"{SYSTEM_PROMPT}\n\n{time_header}\n\n{entity_header}"
     if jit_header:
         sys_prompt += f"\n\n{jit_header}"
+    if task_notify_header:
+        sys_prompt += f"\n\n{task_notify_header}"
 
     # Auto Tool Dispatcher based on intent classification
     if intent_router.should_get_datetime(prompt_text):

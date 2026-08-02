@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { Mic, ArrowRight, HardDrive, Cpu } from "lucide-react";
+import { Mic, ArrowRight, HardDrive, Cpu, Square, Pause } from "lucide-react";
 import { OrbVisualizer, OrbState } from "@/components/OrbVisualizer";
 
 export interface DashboardViewProps {
@@ -376,13 +376,24 @@ export function DashboardView({
               <Mic className="w-4 h-4" />
             </button>
 
-            <button
-              type="submit"
-              disabled={!inputValue.trim()}
-              className="w-9 h-9 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-white"
-            >
-              <ArrowRight className="w-4 h-4" />
-            </button>
+            {orbState === "processing" || orbState === "talking" || orbState === "listening" ? (
+              <button
+                type="button"
+                onClick={triggerOrbAction}
+                className="w-9 h-9 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center transition-all shadow-md active:scale-95 animate-pulse"
+                title="Cancel Streaming / Pause Audio"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                disabled={!inputValue.trim()}
+                className="w-9 h-9 rounded-full bg-white hover:bg-zinc-200 text-zinc-950 flex items-center justify-center transition-all shadow-md active:scale-95 disabled:opacity-30 disabled:hover:bg-white"
+              >
+                <ArrowRight className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </form>
       </div>

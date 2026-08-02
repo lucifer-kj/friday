@@ -15,6 +15,7 @@ import speech_cleaner
 import identity_manager
 import checkpoint_rules
 import ack_layer
+import memory
 
 logger = logging.getLogger(__name__)
 

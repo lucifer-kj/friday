@@ -48,22 +48,38 @@ export function CronCalendarView() {
   const [newInputJson, setNewInputJson] = useState<string>("{}");
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Fetch Cron Jobs from GET /cron
+  // Fetch Cron Jobs from GET /cron & Tasks from GET /tasks
   const fetchCronJobs = useCallback(async () => {
     try {
       setErrorMsg(null);
-      const res = await fetch("/cron");
-      if (!res.ok) {
-        throw new Error(`Server returned status ${res.status}`);
+      const [cronRes, taskRes] = await Promise.all([
+        fetch("/cron").catch(() => null),
+        fetch("/tasks").catch(() => null)
+      ]);
+
+      let cronList: CronJob[] = [];
+      if (cronRes && cronRes.ok) {
+        const data = await cronRes.json();
+        cronList = Array.isArray(data) ? data : Array.isArray(data.jobs) ? data.jobs : [];
       }
-      const data = await res.json();
-      if (Array.isArray(data)) {
-        setJobs(data);
-      } else if (data && Array.isArray(data.jobs)) {
-        setJobs(data.jobs);
-      } else {
-        setJobs([]);
+
+      let taskList: CronJob[] = [];
+      if (taskRes && taskRes.ok) {
+        const tData = await taskRes.json();
+        const rawTasks = Array.isArray(tData) ? tData : Array.isArray(tData.tasks) ? tData.tasks : [];
+        taskList = rawTasks.map((t: any) => ({
+          id: t.id + 1000,
+          name: `[REMINDER] ${t.title}`,
+          schedule: t.due_date || "Once / Scheduled",
+          tool_name: "create_task",
+          enabled: t.status !== "completed" && t.status !== "cancelled",
+          last_run: t.created_at,
+          next_run: t.due_date || t.created_at,
+          run_count: t.status === "completed" ? 1 : 0
+        }));
       }
+
+      setJobs([...cronList, ...taskList]);
     } catch (err: any) {
       console.error("Error fetching cron jobs:", err);
       setErrorMsg(err.message || "Failed to load cron jobs from server");

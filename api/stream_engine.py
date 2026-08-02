@@ -229,6 +229,17 @@ async def stream_pipeline(
         except Exception as e:
             logger.warning(f"[Auto Web Search] Failed to execute web_search: {e}")
 
+    # Auto Task / Reminder Dispatcher when task_management skill matches
+    if "task_management" in jit_data.get("matched_skill_names", []):
+        logger.info(f"[Auto Task] Triggering create_task for prompt: '{prompt_text}'")
+        try:
+            task_res = await tool_executor.execute_tool("create_task", {"title": prompt_text, "priority": 2}, triggered_by="auto_reminder")
+            if task_res.get("status") == "success":
+                t_id = task_res.get("result", {}).get("task_id")
+                sys_prompt += f"\n\n[TASK CREATED IN DATABASE]\nTask #{t_id} has been created and saved in the database for: '{prompt_text}'.\nCRITICAL INSTRUCTION: Confirm to the user that Task #{t_id} is recorded in their task history and ask what specific time they'd like the reminder set for."
+        except Exception as e:
+            logger.warning(f"[Auto Task] create_task failed: {e}")
+
     if memory_context:
         sys_prompt += "\n\n" + memory_context
 

@@ -16,6 +16,23 @@ logger = logging.getLogger(__name__)
 N8N_WEBHOOK_URL = os.environ.get("N8N_WEBHOOK_URL", "")  # Set in .env
 
 
+def format_plan_action_payload(task_id: int, step: dict, prompt: str) -> dict:
+    """Structured payload for approved irreversible plan steps."""
+    return {
+        "source": "friday-engine",
+        "event": "plan_action_approved",
+        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "payload": {
+            "task_id": task_id,
+            "step_id": step.get("step_id"),
+            "step_title": step.get("title", ""),
+            "user_prompt": prompt,
+            "action_type": step.get("action_type", "external_irreversible"),
+            "approved": True,
+        },
+    }
+
+
 def format_task_payload(task: dict) -> dict:
     """Convert a Friday task dict into a structured n8n-compatible JSON payload."""
     return {

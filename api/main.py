@@ -30,6 +30,7 @@ import identity_manager
 import identity_interceptor
 import checkpoint_rules
 import ack_layer
+import turn_handler
 from typing import Optional, Any
 import tool_registry
 import tool_executor
@@ -381,29 +382,19 @@ async def chat(payload: ChatRequest):
         return {"reply": crisis_reply, "recalled_memories": []}
 
     # Check if prompt is a confirmation for a pending task checkpoint
-    conf_words = ["confirm", "proceed", "yes", "go ahead", "do it", "approved", "you have my confirmation"]
-    if any(w in prompt_text.lower() for w in conf_words):
-        active_pending = memory.get_active_tasks()
-        pending_task = next((t for t in active_pending if t.get("status") in ["pending", "in_progress"] and t.get("checkpoint_json")), None)
+    if turn_handler.is_voice_checkpoint_confirm(prompt_text):
+        pending_task = turn_handler.find_awaiting_checkpoint_task()
         if pending_task:
             task_id = pending_task["id"]
             log_info(f"[Task Confirmation Intercepted] Confirming Task #{task_id}")
-            steps = pending_task.get("checklist") or [
-                {"step_id": 1, "title": "Analyze Task Requirements", "status": "completed"},
-                {"step_id": 2, "title": "Execute System Operation", "status": "completed"},
-                {"step_id": 3, "title": "Finalize and Clean Audit Logs", "status": "completed"}
-            ]
-            for s in steps:
-                s["status"] = "completed"
-            memory.update_task_checklist(task_id, steps, current_step_id=3, status="completed")
-            reply_text = f"Confirmed. Task #{task_id} ('{pending_task['title']}') has been executed and completed successfully."
+            result = await turn_handler.handle_checkpoint_decision(task_id=task_id, approved=True)
+            reply_text = result.get("reply", "Confirmed.")
             asyncio.create_task(memory.background_memory_maintenance(prompt_text, reply_text))
             return {
                 "reply": reply_text,
                 "task_id": task_id,
-                "status": "completed",
-                "checklist": steps,
-                "recalled_memories": []
+                "status": result.get("status", "in_progress"),
+                "recalled_memories": [],
             }
 
     # Check if prompt is asking for status of a task
@@ -437,25 +428,23 @@ async def chat(payload: ChatRequest):
     )
 
     if classification["mode"] == "plan_mode":
-        steps = stream_engine.generate_plan_steps(prompt_text)
-        action_type = "external_irreversible" if classification.get("is_irreversible") else "read_only_internal"
-        eval_res = checkpoint_rules.evaluate_checkpoint_rules(prompt_text, action_type=action_type)
-        checkpoint_json_str = json.dumps(eval_res) if eval_res.get("requires_checkpoint") else None
-        
-        # Immediate Ack Selection
-        has_web = intent_router.should_web_search(prompt_text)
-        is_bulk = "bulk" in prompt_text.lower() or "clients" in prompt_text.lower()
-        tier = ack_layer.estimate_duration_tier(steps=steps, has_web_search=has_web, is_bulk=is_bulk, prompt=prompt_text)
-        entity_name = ack_layer.extract_entity_name(prompt_text)
-        ack_phrase = ack_layer.select_ack(tier=tier, entity_name=entity_name)
-        log_info(f"[Ack Layer] Plan-mode instant ack selected (tier={tier}, entity={entity_name}): '{ack_phrase}'")
+        plan_ctx = turn_handler.build_plan_mode_context(prompt_text)
+        steps = plan_ctx["steps"]
+        eval_res = plan_ctx["eval_res"]
+        checkpoint_json_str = plan_ctx["checkpoint_json_str"]
+        tier = plan_ctx["tier"]
+        ack_phrase = plan_ctx["ack_phrase"]
+        log_info(f"[Ack Layer] Plan-mode instant ack selected (tier={tier}): '{ack_phrase}'")
 
         task_info = memory.create_plan_task(title=prompt_text, steps=steps, checkpoint_json=checkpoint_json_str)
         task_id = task_info["task_id"]
         log_info(f"[Plan Mode Task Created] Task #{task_id}: '{prompt_text}' | Checkpoint: {eval_res}")
-        
-        # Execute steps asynchronously on server side
-        asyncio.create_task(stream_engine.execute_plan_task_async(task_id, task_info["checklist"], prompt=prompt_text, tier=tier))
+
+        asyncio.create_task(
+            stream_engine.execute_plan_task_async(
+                task_id, task_info["checklist"], prompt=prompt_text, tier=tier
+            )
+        )
         
         if eval_res.get("requires_checkpoint"):
             reply_text = f"{ack_phrase} Task #{task_id} created for '{prompt_text}'. Checkpoint: {eval_res['checkpoint_text']}"
@@ -613,19 +602,95 @@ async def websocket_endpoint(websocket: WebSocket):
                 break
 
             prompt_text = ""
+            checkpoint_handled = False
             if "text" in message and message["text"]:
                 raw = message["text"]
                 try:
                     data = json.loads(raw)
                     if isinstance(data, dict):
-                        prompt_text = data.get("prompt") or data.get("text") or ""
+                        if data.get("type") == "checkpoint_response":
+                            task_id = data.get("task_id")
+                            approved = data.get("action") == "confirm"
+                            if task_id is None:
+                                pending = turn_handler.find_awaiting_checkpoint_task()
+                                task_id = pending["id"] if pending else None
+                            if task_id is not None:
+                                async def send_ws_followup_resume(phrase: str):
+                                    try:
+                                        await websocket.send_text(json.dumps({"type": "followup", "text": phrase}))
+                                    except Exception:
+                                        pass
+
+                                async def send_ws_checkpoint_resume(eval_res, step, tid):
+                                    try:
+                                        await websocket.send_text(json.dumps({
+                                            "type": "checkpoint",
+                                            "task_id": tid,
+                                            "step_id": step.get("step_id"),
+                                            "action_type": eval_res.get("action_type"),
+                                            "description": eval_res.get("checkpoint_text", ""),
+                                        }))
+                                    except Exception:
+                                        pass
+
+                                result = await turn_handler.handle_checkpoint_decision(
+                                    task_id=int(task_id),
+                                    approved=approved,
+                                    on_followup=send_ws_followup_resume,
+                                    on_checkpoint=send_ws_checkpoint_resume,
+                                )
+                                reply_text = result.get("reply", "Checkpoint processed.")
+                                await websocket.send_text(json.dumps({"type": "token", "text": reply_text}))
+                                await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                            checkpoint_handled = True
+                        else:
+                            prompt_text = data.get("prompt") or data.get("text") or ""
                     elif isinstance(data, str):
                         prompt_text = data
                 except Exception:
                     prompt_text = raw
-                log_info(f"WebSocket Text Prompt: '{prompt_text}'")
+                if not checkpoint_handled and prompt_text:
+                    log_info(f"WebSocket Text Prompt: '{prompt_text}'")
+
+            if checkpoint_handled:
+                continue
 
             if prompt_text:
+                if turn_handler.is_voice_checkpoint_confirm(prompt_text):
+                    pending_task = turn_handler.find_awaiting_checkpoint_task()
+                    if pending_task:
+                        task_id = pending_task["id"]
+
+                        async def send_ws_followup_voice(phrase: str):
+                            try:
+                                await websocket.send_text(json.dumps({"type": "followup", "text": phrase}))
+                            except Exception:
+                                pass
+
+                        async def send_ws_checkpoint_voice(eval_res, step, tid):
+                            try:
+                                await websocket.send_text(json.dumps({
+                                    "type": "checkpoint",
+                                    "task_id": tid,
+                                    "step_id": step.get("step_id"),
+                                    "action_type": eval_res.get("action_type"),
+                                    "description": eval_res.get("checkpoint_text", ""),
+                                }))
+                            except Exception:
+                                pass
+
+                        result = await turn_handler.handle_checkpoint_decision(
+                            task_id=task_id,
+                            approved=True,
+                            on_followup=send_ws_followup_voice,
+                            on_checkpoint=send_ws_checkpoint_voice,
+                        )
+                        reply_text = result.get("reply", "Confirmed.")
+                        await websocket.send_text(json.dumps({"type": "token", "text": reply_text}))
+                        asyncio.create_task(memory.background_memory_maintenance(prompt_text, reply_text))
+                        await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                        continue
+
                 # 0. Priority 0 Crisis Safety Gate (intercepts self-harm/suicide queries before fast-path or search)
                 if intent_router.is_crisis_query(prompt_text):
                     log_info(f"[WS CRISIS INTERCEPTED] Query: '{prompt_text}'")
@@ -653,48 +718,70 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 exec_class = intent_router.classify_execution_mode(prompt_text)
                 if exec_class["mode"] == "plan_mode":
-                    steps = stream_engine.generate_plan_steps(prompt_text)
-                    action_type = "external_irreversible" if exec_class.get("is_irreversible") else "read_only_internal"
-                    eval_res = checkpoint_rules.evaluate_checkpoint_rules(prompt_text, action_type=action_type)
-                    checkpoint_json_str = json.dumps(eval_res) if eval_res.get("requires_checkpoint") else None
-                    
-                    # Immediate Ack Selection
-                    has_web = intent_router.should_web_search(prompt_text)
-                    is_bulk = "bulk" in prompt_text.lower() or "clients" in prompt_text.lower()
-                    tier = ack_layer.estimate_duration_tier(steps=steps, has_web_search=has_web, is_bulk=is_bulk, prompt=prompt_text)
+                    plan_ctx = turn_handler.build_plan_mode_context(prompt_text)
+                    steps = plan_ctx["steps"]
+                    eval_res = plan_ctx["eval_res"]
+                    checkpoint_json_str = plan_ctx["checkpoint_json_str"]
+                    tier = plan_ctx["tier"]
+                    ack_phrase = plan_ctx["ack_phrase"]
                     entity_name = ack_layer.extract_entity_name(prompt_text)
-                    ack_phrase = ack_layer.select_ack(tier=tier, entity_name=entity_name)
-                    log_info(f"[WS Ack Layer] Plan-mode instant ack selected (tier={tier}, entity={entity_name}): '{ack_phrase}'")
+                    log_info(f"[WS Ack Layer] Plan-mode instant ack (tier={tier}, entity={entity_name}): '{ack_phrase}'")
 
-                    # Fire immediate acknowledgment before tool execution
                     await websocket.send_text(json.dumps({
                         "type": "ack",
                         "ack": ack_phrase,
+                        "text": ack_phrase,
                         "tier": tier,
-                        "entity_name": entity_name
+                        "entity_name": entity_name,
                     }))
+                    pcm_ack = await stream_engine.synthesize_clause(ack_phrase)
+                    if pcm_ack:
+                        await websocket.send_bytes(pcm_ack)
 
                     task_info = memory.create_plan_task(title=prompt_text, steps=steps, checkpoint_json=checkpoint_json_str)
                     task_id = task_info["task_id"]
-                    
-                    # Callback for long-tier follow-up over WebSocket
+
                     async def send_ws_followup(phrase: str):
                         try:
                             await websocket.send_text(json.dumps({"type": "followup", "text": phrase}))
                         except Exception:
                             pass
 
+                    async def send_ws_checkpoint(eval_res_cb, step, tid):
+                        try:
+                            await websocket.send_text(json.dumps({
+                                "type": "checkpoint",
+                                "task_id": tid,
+                                "step_id": step.get("step_id"),
+                                "action_type": eval_res_cb.get("action_type"),
+                                "description": eval_res_cb.get("checkpoint_text", ""),
+                            }))
+                        except Exception:
+                            pass
+
                     asyncio.create_task(stream_engine.execute_plan_task_async(
-                        task_id, task_info["checklist"], prompt=prompt_text, tier=tier, on_followup=send_ws_followup
+                        task_id,
+                        task_info["checklist"],
+                        prompt=prompt_text,
+                        tier=tier,
+                        on_followup=send_ws_followup,
+                        on_checkpoint=send_ws_checkpoint,
                     ))
-                    
+
                     if eval_res.get("requires_checkpoint"):
                         reply_text = f"{ack_phrase} Task #{task_id} created for '{prompt_text}'. Checkpoint: {eval_res['checkpoint_text']}"
                     else:
                         reply_text = f"{ack_phrase} Task #{task_id} created for '{prompt_text}'. Starting execution."
-                        
+
                     await websocket.send_text(json.dumps({"type": "token", "text": reply_text}))
-                    await websocket.send_text(json.dumps({"type": "task_created", "task": task_info, "checkpoint": eval_res}))
+                    await websocket.send_text(json.dumps({
+                        "type": "task_created",
+                        "task_id": task_id,
+                        "title": prompt_text,
+                        "checklist": task_info.get("checklist"),
+                        "task": task_info,
+                        "checkpoint": eval_res,
+                    }))
                     asyncio.create_task(memory.background_memory_maintenance(prompt_text, reply_text))
                     await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
                     continue

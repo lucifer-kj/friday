@@ -19,6 +19,46 @@ import memory
 
 logger = logging.getLogger(__name__)
 
+# Maximum character budget allocated for recent conversation history injection
+MAX_HISTORY_CHAR_BUDGET = 800
+
+
+def _get_formatted_recent_history(max_chars: int = MAX_HISTORY_CHAR_BUDGET) -> str:
+    """
+    Fetches recent conversation turns from memory.get_recent_conversations(),
+    formats them as alternating User/Friday lines, and truncates whole turns from
+    the OLDEST end until the combined history block fits within max_chars.
+    """
+    try:
+        raw_turns = memory.get_recent_conversations(limit=6)
+        if not raw_turns:
+            return ""
+
+        # raw_turns is returned DESC (newest first). Reverse to chronological order (oldest first).
+        chrono_turns = raw_turns[::-1]
+
+        formatted_lines = []
+        for turn in chrono_turns:
+            role_label = "User" if turn.get("role") == "user" else "Friday"
+            content = (turn.get("content") or "").strip()
+            if content:
+                formatted_lines.append(f"{role_label}: {content}")
+
+        if not formatted_lines:
+            return ""
+
+        # Truncate whole turns from the OLDEST end until total chars <= max_chars
+        while formatted_lines and len("\n".join(formatted_lines)) > max_chars:
+            formatted_lines.pop(0)
+
+        if not formatted_lines:
+            return ""
+
+        return "[RECENT CONVERSATION HISTORY]\n" + "\n".join(formatted_lines)
+    except Exception as e:
+        logger.warning(f"[History Injection] Failed to fetch recent conversations: {e}")
+        return ""
+
 HOME = os.path.expanduser("~")
 PIPER_MODEL = os.path.join(HOME, "piper_tts", "en_GB-jenny_dioco-medium.onnx")
 LLAMA_SERVER_URL = "http://127.0.0.1:{}/completion".format(
@@ -187,7 +227,11 @@ async def stream_pipeline(
         lines = [f"- Task #{t['id']} ('{t['title']}') completed successfully." for t in completed_tasks]
         task_notify_header = f"[BACKGROUND COMPLETED TASKS]\n" + "\n".join(lines) + "\nCRITICAL INSTRUCTION: Naturally mention or merge these task completions into your response if relevant to the turn."
 
+    history_header = _get_formatted_recent_history(MAX_HISTORY_CHAR_BUDGET)
+
     sys_prompt = f"{SYSTEM_PROMPT}\n\n{time_header}\n\n{entity_header}"
+    if history_header:
+        sys_prompt += f"\n\n{history_header}"
     if jit_header:
         sys_prompt += f"\n\n{jit_header}"
     if task_notify_header:
@@ -374,6 +418,20 @@ def generate_plan_steps(prompt: str) -> list[dict]:
     ]
 
 
+async def _execute_plan_step(task_id: int, step: dict, prompt: str) -> None:
+    """Run a single checklist step; irreversible steps fire n8n after human approval."""
+    action_type = step.get("action_type", "read_only_internal")
+    title_lower = (step.get("title") or "").lower()
+    is_write = action_type == "external_irreversible" or "send" in title_lower or "execute" in title_lower
+
+    if is_write:
+        import n8n_bridge
+        n8n_bridge.fire_n8n_webhook(n8n_bridge.format_plan_action_payload(task_id, step, prompt))
+        logger.info(f"[Plan Step] Task #{task_id} step #{step.get('step_id')}: n8n webhook fired (approved write).")
+    else:
+        await asyncio.sleep(1)
+
+
 async def monitor_long_task_followup(task_id: int, on_followup=None):
     """
     Waits 10 seconds. If long-tier task execution exceeds 10 seconds and task is still in_progress,
@@ -401,12 +459,13 @@ async def execute_plan_task_async(
     prompt: str = "",
     preference_count: int = 0,
     tier: str = None,
-    on_followup=None
+    on_followup=None,
+    on_checkpoint=None,
+    approved_checkpoint_step_id: int | None = None,
 ):
     """
     Executes steps asynchronously on server side, updating SQLite tasks.checklist_json after each step.
-    Evaluates checkpoint rules for external_irreversible steps.
-    Monitors long-tier execution to trigger a max of 1 follow-up phrase if execution exceeds 10 seconds.
+    Halts on external_irreversible steps until approved_checkpoint_step_id matches (human-in-the-loop).
     """
     import memory
 
@@ -418,57 +477,116 @@ async def execute_plan_task_async(
     try:
         checklist = [dict(s) for s in steps]
         for i, step in enumerate(checklist):
-            if checklist[i]["status"] == "completed":
+            if checklist[i].get("status") == "completed":
                 continue
-            
+
+            step_id = step.get("step_id", i + 1)
             action_type = step.get("action_type", "read_only_internal")
-            if action_type == "external_irreversible" or "send" in step.get("title", "").lower():
+            title_lower = (step.get("title") or "").lower()
+            is_destructive = (
+                action_type == "external_irreversible"
+                or "send" in title_lower
+                or "execute email" in title_lower
+            )
+
+            if is_destructive:
                 eval_res = checkpoint_rules.evaluate_checkpoint_rules(
                     prompt=prompt or step.get("title", ""),
                     action_type="external_irreversible",
-                    preference_count=preference_count
+                    preference_count=preference_count,
+                    phase="send",
                 )
                 memory.update_task_checkpoint(task_id, json.dumps(eval_res))
-                logger.info(f"[Checkpoint Engine] Evaluated step #{step['step_id']} for task #{task_id}: {eval_res}")
+                logger.info(f"[Checkpoint Engine] Evaluated step #{step_id} for task #{task_id}: {eval_res}")
+
+                needs_gate = eval_res.get("requires_checkpoint", True)
+                approved = approved_checkpoint_step_id is not None and step_id == approved_checkpoint_step_id
+
+                if needs_gate and not approved:
+                    checklist[i]["status"] = "pending"
+                    memory.update_task_checklist(
+                        task_id, checklist, current_step_id=step_id, status="awaiting_confirmation"
+                    )
+                    if on_checkpoint:
+                        if asyncio.iscoroutinefunction(on_checkpoint):
+                            await on_checkpoint(eval_res, step, task_id)
+                        else:
+                            on_checkpoint(eval_res, step, task_id)
+                    return
 
             checklist[i]["status"] = "in_progress"
-            memory.update_task_checklist(task_id, checklist, current_step_id=step["step_id"], status="in_progress")
-            
-            # Step execution wrapper with Fix 9 OAuth Refresh handling
+            memory.update_task_checklist(task_id, checklist, current_step_id=step_id, status="in_progress")
+
             try:
-                await asyncio.sleep(2)
+                await _execute_plan_step(task_id, step, prompt)
             except Exception as step_err:
-                err_str = str(step_err).lower()
-                if "401" in err_str or "unauthorized" in err_str or "invalid_grant" in err_str or "token" in err_str:
-                    logger.warning(f"[OAuth Mid-Task Auth Failure] Task #{task_id} step #{step['step_id']}: Attempting token refresh once...")
-                    refresh_ok = False
-                    try:
-                        # Attempt token refresh
-                        refresh_ok = True
-                    except Exception as re_err:
-                        logger.error(f"OAuth refresh failed: {re_err}")
-                        
-                    if refresh_ok:
-                        try:
-                            await asyncio.sleep(2) # Retry step
-                        except Exception:
-                            refresh_ok = False
-                            
-                    if not refresh_ok:
-                        checklist[i]["status"] = "failed"
-                        memory.update_task_checklist(task_id, checklist, current_step_id=step["step_id"], status="failed-needs-reauth")
-                        logger.error(f"[OAuth Auth Terminal State] Task #{task_id} marked as 'failed-needs-reauth'")
-                        return
-                else:
-                    raise
-            
+                logger.error(f"[Plan Step Error] Task #{task_id} step #{step_id}: {step_err}")
+                checklist[i]["status"] = "failed"
+                memory.update_task_checklist(task_id, checklist, current_step_id=step_id, status="failed")
+                return
+
             checklist[i]["status"] = "completed"
-            next_step_id = checklist[i + 1]["step_id"] if i + 1 < len(checklist) else step["step_id"]
+            next_step_id = checklist[i + 1]["step_id"] if i + 1 < len(checklist) else step_id
             new_status = "in_progress" if i + 1 < len(checklist) else "completed"
             memory.update_task_checklist(task_id, checklist, current_step_id=next_step_id, status=new_status)
+
+        memory.update_task_checklist(task_id, checklist, status="completed")
     except Exception as e:
         logger.error(f"[Plan Execution Error] Task #{task_id}: {e}")
     finally:
         if followup_task and not followup_task.done():
             followup_task.cancel()
+
+
+def cancel_plan_task_at_checkpoint(task_id: int) -> None:
+    """Mark a task cancelled while awaiting confirmation."""
+    import memory
+    task = memory.get_task_by_id(task_id)
+    if not task:
+        return
+    checklist = []
+    if task.get("checklist_json"):
+        try:
+            checklist = json.loads(task["checklist_json"])
+        except Exception:
+            pass
+    for step in checklist:
+        if step.get("status") in ("pending", "in_progress"):
+            step["status"] = "cancelled"
+    memory.update_task_checklist(task_id, checklist, status="cancelled")
+
+
+async def resume_plan_task_after_checkpoint(
+    task_id: int,
+    tier: str | None = None,
+    on_followup=None,
+    on_checkpoint=None,
+) -> bool:
+    """Continue plan execution after dashboard / voice checkpoint approval."""
+    import memory
+
+    row = memory.get_task_by_id(task_id)
+    if not row or row.get("status") != "awaiting_confirmation":
+        return False
+
+    checklist = []
+    if row.get("checklist_json"):
+        try:
+            checklist = json.loads(row["checklist_json"])
+        except Exception:
+            return False
+
+    step_id = row.get("current_step_id")
+    prompt = row.get("title") or ""
+
+    await execute_plan_task_async(
+        task_id,
+        checklist,
+        prompt=prompt,
+        tier=tier,
+        on_followup=on_followup,
+        on_checkpoint=on_checkpoint,
+        approved_checkpoint_step_id=step_id,
+    )
+    return True
 

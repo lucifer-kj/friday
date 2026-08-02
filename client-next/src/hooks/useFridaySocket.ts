@@ -45,6 +45,7 @@ export function useFridaySocket(): UseFridaySocketReturn {
   const [checkpointInfo, setCheckpointInfo] = useState<{
     actionType: string;
     description: string;
+    taskId?: number;
     onConfirm: () => void;
     onCancel: () => void;
   } | null>(null);
@@ -228,9 +229,23 @@ export function useFridaySocket(): UseFridaySocketReturn {
           console.log("[Friday WS Open URL]", msg.url);
           window.open(msg.url, msg.target || "_blank");
         } else if (msg.type === "ack") {
+          const ackText = msg.ack || msg.text || "";
           setOrbState("processing");
           audioTones.playProcessingStart();
-          currentReplyRef.current = msg.text || "";
+          currentReplyRef.current = ackText;
+        } else if (msg.type === "followup") {
+          const followText = msg.text || "";
+          if (followText) {
+            setMessages((prev) => [
+              ...prev,
+              {
+                id: Date.now().toString(),
+                sender: "friday",
+                text: followText,
+                timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              },
+            ]);
+          }
         } else if (msg.type === "token") {
           currentReplyRef.current += msg.text;
           setMessages((prev) => {
@@ -260,14 +275,15 @@ export function useFridaySocket(): UseFridaySocketReturn {
           }
         } else if (msg.type === "task_created") {
           if (taskTimerRef.current) clearInterval(taskTimerRef.current);
-          const initialSteps: TaskStep[] = msg.checklist || [
+          const taskPayload = msg.task || msg;
+          const initialSteps: TaskStep[] = msg.checklist || taskPayload.checklist || [
             { step_id: 1, title: "Analyze Requirements", status: "completed" },
             { step_id: 2, title: "Perform Background Execution", status: "in_progress" },
             { step_id: 3, title: "Synthesize Results", status: "pending" },
           ];
           setActiveTask({
-            taskId: msg.task_id || Date.now(),
-            title: msg.title || "Background Task",
+            taskId: msg.task_id || taskPayload.task_id || taskPayload.id || Date.now(),
+            title: msg.title || taskPayload.title || "Background Task",
             steps: initialSteps,
             elapsedSeconds: 0,
             isOverrun: false,
@@ -290,16 +306,18 @@ export function useFridaySocket(): UseFridaySocketReturn {
           }
         } else if (msg.type === "checkpoint") {
           setOrbState("awaiting_confirmation");
+          const cpTaskId = msg.task_id;
           setCheckpointInfo({
             actionType: msg.action_type || "external_irreversible",
             description: msg.description || "Action requires checkpoint approval before sending.",
+            taskId: cpTaskId,
             onConfirm: () => {
-              ws.send(JSON.stringify({ type: "checkpoint_response", action: "confirm" }));
+              ws.send(JSON.stringify({ type: "checkpoint_response", action: "confirm", task_id: cpTaskId }));
               setCheckpointInfo(null);
               setOrbState("processing");
             },
             onCancel: () => {
-              ws.send(JSON.stringify({ type: "checkpoint_response", action: "cancel" }));
+              ws.send(JSON.stringify({ type: "checkpoint_response", action: "cancel", task_id: cpTaskId }));
               setCheckpointInfo(null);
               setOrbState("idle");
             },

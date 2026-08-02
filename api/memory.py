@@ -759,11 +759,14 @@ def create_plan_task(title: str, steps: list, priority: int = 1, checkpoint_json
             step_id = s.get("step_id", idx)
             step_title = s.get("title") or s.get("description") or f"Step {step_id}"
             step_status = s.get("status", "pending")
-            checklist.append({
+            entry = {
                 "step_id": step_id,
                 "title": step_title,
-                "status": step_status
-            })
+                "status": step_status,
+            }
+            if s.get("action_type"):
+                entry["action_type"] = s["action_type"]
+            checklist.append(entry)
         else:
             checklist.append({
                 "step_id": idx,

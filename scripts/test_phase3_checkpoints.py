@@ -70,7 +70,8 @@ def main():
     res_s2_send_gate = checkpoint_rules.evaluate_checkpoint_rules(
         prompt=prompt_s2,
         action_type="external_irreversible",
-        preference_count=0
+        preference_count=0,
+        phase="send",
     )
     print(f"  Draft Phase Rule Evaluation: {res_s2_draft}")
     print(f"  Send Gate Phase Rule Evaluation: {res_s2_send_gate}")

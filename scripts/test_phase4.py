@@ -26,7 +26,7 @@ def run_phase4_tests():
     print(f"  Selected Ack Phrase: '{ack_a}'")
     
     test_a_pass = False
-    if tier_a == "fast" and ack_a in ack_layer.PHRASE_POOLS["fast"]:
+    if tier_a == "fast" and ack_a in ack_layer.PHRASE_POOLS["generic_fast"]:
         test_a_pass = True
         print("  [PASS] Test 4.a Passed: Fast tier ack selected instantly for single lookup.")
     else:

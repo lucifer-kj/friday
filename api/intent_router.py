@@ -212,6 +212,17 @@ def classify_execution_mode(prompt: str) -> dict:
             "is_irreversible": False
         }
 
+    # Rule 2b: Recurring / scheduled operational workflows
+    if _RE_CRON_SCHEDULE.search(lower_prompt):
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+        return {
+            "mode": "plan_mode",
+            "reason": "Recurring schedule or cron-style operational workflow",
+            "estimated_steps": 3,
+            "is_irreversible": False,
+        }
+
     # Rule 3: Single-shot for 1 data source read-only queries
     elapsed_ms = (time.perf_counter() - t0) * 1000
     logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")

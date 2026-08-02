@@ -45,7 +45,7 @@ RELATIONAL_QUALIFIERS_RE = re.compile(
 )
 
 
-def resolve_action_category(action_type: str = "", prompt: str = "") -> str:
+def resolve_action_category(action_type: str = "", prompt: str = "", phase: str = "") -> str:
     """
     Resolves action_type and prompt string to 'external_irreversible' or 'read_only_internal'.
     
@@ -53,7 +53,14 @@ def resolve_action_category(action_type: str = "", prompt: str = "") -> str:
     No single parameter passed by an upstream caller can override safety determination.
     If the prompt contains ANY external/irreversible action keyword or synonym, this function MUST
     return 'external_irreversible'.
+    
+    phase='send' with action_type external_irreversible forces the send gate even when the original
+    user prompt mentions 'draft' (multi-step draft-then-send workflows).
     """
+    action_lower = (action_type or "").lower().strip()
+    if phase == "send" and action_lower == "external_irreversible":
+        return "external_irreversible"
+
     p_lower = (prompt + " " + (action_type or "")).lower().strip()
     
     # Check for irreversible keywords or synonyms in the prompt first
@@ -73,7 +80,6 @@ def resolve_action_category(action_type: str = "", prompt: str = "") -> str:
     if "draft" in p_lower and not any(kw in p_lower for kw in EXTERNAL_KEYWORDS):
         return "read_only_internal"
         
-    action_lower = (action_type or "").lower().strip()
     if action_lower in ACTION_RULE_TABLE:
         return ACTION_RULE_TABLE[action_lower]["category"]
         
@@ -133,7 +139,8 @@ def evaluate_checkpoint_rules(
     prompt: str,
     action_type: str = "",
     entity_info: Optional[Dict[str, Any]] = None,
-    preference_count: int = 0
+    preference_count: int = 0,
+    phase: str = "",
 ) -> Dict[str, Any]:
     """
     Evaluates checkpoint rules for a given action and prompt.
@@ -153,7 +160,7 @@ def evaluate_checkpoint_rules(
             "preference_count": int
         }
     """
-    category = resolve_action_category(action_type, prompt)
+    category = resolve_action_category(action_type, prompt, phase=phase)
     extracted = extract_entity_and_preference_info(prompt, entity_info)
     
     # Relational Qualifier Checkpoint Gate

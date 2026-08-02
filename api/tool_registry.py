@@ -234,7 +234,7 @@ async def _handler_web_search(args: Dict[str, Any]) -> Dict[str, Any]:
     if not query:
         raise ValueError("Search query is required")
     
-    api_key = os.environ.get("TINYFISH_API_KEY", "sk-tinyfish-K2We_mN1Xp5C_wTuCnS8nh9VvQ08097-")
+    api_key = os.environ.get("TINYFISH_API_KEY", "").strip()
     if not api_key:
         raise ValueError("TINYFISH_API_KEY is not set.")
 

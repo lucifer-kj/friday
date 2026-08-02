@@ -235,25 +235,22 @@ export function useFridaySocket(): UseFridaySocketReturn {
           currentReplyRef.current = msg.text || "";
         } else if (msg.type === "token") {
           currentReplyRef.current += msg.text;
-          // If audio is already playing, sync message text continuously
-          if (isPlayingRef.current) {
-            setMessages((prev) => {
-              const last = prev[prev.length - 1];
-              if (last && last.sender === "friday") {
-                return [...prev.slice(0, -1), { ...last, text: currentReplyRef.current }];
-              } else {
-                return [
-                  ...prev,
-                  {
-                    id: Date.now().toString(),
-                    sender: "friday",
-                    text: currentReplyRef.current,
-                    timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                  },
-                ];
-              }
-            });
-          }
+          setMessages((prev) => {
+            const last = prev[prev.length - 1];
+            if (last && last.sender === "friday") {
+              return [...prev.slice(0, -1), { ...last, text: currentReplyRef.current }];
+            } else {
+              return [
+                ...prev,
+                {
+                  id: Date.now().toString(),
+                  sender: "friday",
+                  text: currentReplyRef.current,
+                  timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                },
+              ];
+            }
+          });
         } else if (msg.type === "audio") {
           initAudio();
           if (msg.audio) {

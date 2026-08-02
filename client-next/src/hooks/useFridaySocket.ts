@@ -164,11 +164,9 @@ export function useFridaySocket(): UseFridaySocketReturn {
           playNextAudioChunk();
         } else {
           isPlayingRef.current = false;
-          if (hasEndedRef.current) {
-            setOrbState("idle");
-            audioTones.playCompletionChime();
-            hasEndedRef.current = false;
-          }
+          setOrbState("idle");
+          audioTones.playCompletionChime();
+          hasEndedRef.current = false;
         }
       };
       

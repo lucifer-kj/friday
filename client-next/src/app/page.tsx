@@ -23,6 +23,10 @@ export default function Home() {
     audioLevel,
     liveTranscript,
     toggleListening,
+    isContinuousMode,
+    toggleContinuousMode,
+    proactiveBriefing,
+    dismissBriefing,
   } = useFridaySocket();
 
   const [activeTab, setActiveTab] = useState("DASHBOARD");
@@ -55,6 +59,10 @@ export default function Home() {
             onSendMessage={handleSendMessage}
             activeTask={activeTask}
             isConnected={isConnected}
+            isContinuousMode={isContinuousMode}
+            onToggleContinuousMode={toggleContinuousMode}
+            proactiveBriefing={proactiveBriefing}
+            onDismissBriefing={dismissBriefing}
           />
         )}
 

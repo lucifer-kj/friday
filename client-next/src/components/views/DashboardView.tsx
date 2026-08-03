@@ -1,13 +1,15 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { Mic, ArrowRight, HardDrive, Cpu, Square, Pause } from "lucide-react";
+import { Mic, ArrowRight, HardDrive, Cpu, Square, Pause, Repeat } from "lucide-react";
 import { OrbVisualizer, OrbState } from "@/components/OrbVisualizer";
+import ApprovalGateWidget from "@/components/ApprovalGateWidget";
+import ProactiveBriefingBanner from "@/components/ProactiveBriefingBanner";
 
 export interface DashboardViewProps {
   orbState?: OrbState;
   audioLevel?: number;
-  checkpointInfo?: { actionType: string; description: string; onConfirm: () => void; onCancel: () => void } | null;
+  checkpointInfo?: { actionType: string; description: string; taskId?: number | string; onConfirm: () => void; onCancel: () => void } | null;
   onOrbClick?: () => void;
   transcript?: string;
   liveTranscript?: string;
@@ -23,6 +25,10 @@ export interface DashboardViewProps {
   onToggleMic?: () => void;
   activeTask?: any;
   isConnected?: boolean;
+  isContinuousMode?: boolean;
+  onToggleContinuousMode?: () => void;
+  proactiveBriefing?: { id: string; headline: string; topic?: string } | null;
+  onDismissBriefing?: () => void;
 }
 
 interface IconOnlyProgressRingProps {
@@ -87,6 +93,10 @@ export function DashboardView({
   onToggleMic,
   activeTask,
   isConnected = true,
+  isContinuousMode = false,
+  onToggleContinuousMode,
+  proactiveBriefing = null,
+  onDismissBriefing,
 }: DashboardViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [statusText, setStatusText] = useState("IDLE");
@@ -349,10 +359,27 @@ export function DashboardView({
         </div>
       </div>
 
+      {/* Interactive Approval Gate & Proactive Briefing Overlay */}
+      <div className="relative z-50 max-w-xl w-full mx-auto px-6 mb-2 space-y-2 shrink-0">
+        {checkpointInfo && (
+          <ApprovalGateWidget checkpointInfo={checkpointInfo} />
+        )}
+        {proactiveBriefing && (
+          <ProactiveBriefingBanner
+            briefing={proactiveBriefing}
+            onAskDetails={(topic) => {
+              if (onSendMessage) onSendMessage(`Can you give me the details on ${topic || "this update"}?`);
+              if (onDismissBriefing) onDismissBriefing();
+            }}
+            onDismiss={() => onDismissBriefing && onDismissBriefing()}
+          />
+        )}
+      </div>
+
       {/* ═══ BOTTOM: Sleek Capsule Command Bar (Dark glassmorphism style) ═══ */}
       <div className="relative z-40 max-w-xl w-full mx-auto shrink-0 px-6 pb-6 pt-2">
         <form onSubmit={handleSend} className="relative flex items-center w-full">
-          <div className="w-full bg-[#121217]/80 border border-white/15 rounded-full pl-5 pr-20 py-3 flex items-center shadow-2xl backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.06)]">
+          <div className="w-full bg-[#121217]/80 border border-white/15 rounded-full pl-5 pr-28 py-3 flex items-center shadow-2xl backdrop-blur-xl shadow-[inset_0_1px_1px_rgba(255,255,255,0.06)]">
             <input
               type="text"
               value={inputValue}
@@ -363,6 +390,21 @@ export function DashboardView({
           </div>
 
           <div className="absolute right-2 flex items-center gap-1.5">
+            {onToggleContinuousMode && (
+              <button
+                type="button"
+                onClick={onToggleContinuousMode}
+                className={`w-9 h-9 rounded-full transition-all flex items-center justify-center ${
+                  isContinuousMode
+                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/50 shadow-sm"
+                    : "bg-white/5 text-zinc-400 hover:bg-white/10"
+                }`}
+                title={isContinuousMode ? "Continuous Hands-Free Mode ON" : "Turn ON Continuous Hands-Free Mode"}
+              >
+                <Repeat className="w-4 h-4" />
+              </button>
+            )}
+
             <button
               type="button"
               onClick={triggerOrbAction}

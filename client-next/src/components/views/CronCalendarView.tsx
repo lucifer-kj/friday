@@ -398,12 +398,12 @@ export function CronCalendarView() {
             )}
           </div>
 
-          {/* Active Cron Jobs List */}
+          {/* Active Cron Jobs & Instant Reminders List */}
           <div className="p-6 bg-white/5 border border-white/5 rounded-2xl shadow-xl backdrop-blur-md space-y-4">
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <span className="text-xs font-semibold uppercase text-white tracking-wider flex items-center gap-2">
                 <Clock className="w-4 h-4 text-cyan-400" />
-                Active Cron Registrations ({jobs.length})
+                Schedules & Reminders ({jobs.length})
               </span>
             </div>
 

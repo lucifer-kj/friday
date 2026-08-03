@@ -288,6 +288,13 @@ async def cancel_task_endpoint(id: int):
     return {"status": "cancelled", "task_id": id}
 
 
+@app.post("/tasks/{id}/approve")
+async def approve_task_endpoint(id: int):
+    memory.update_task_status(id, "in_progress")
+    log_info(f"Task approved & queued for execution: #{id}")
+    return {"status": "approved", "task_id": id}
+
+
 @app.delete("/tasks/{id}")
 async def delete_task_endpoint(id: int):
     success = memory.delete_task(id)

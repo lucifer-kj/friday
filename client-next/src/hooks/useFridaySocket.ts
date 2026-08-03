@@ -17,19 +17,39 @@ export interface UseFridaySocketReturn {
     elapsedSeconds: number;
     isOverrun: boolean;
   } | null;
-  checkpointInfo: { actionType: string; description: string; onConfirm: () => void; onCancel: () => void } | null;
+  checkpointInfo: { actionType: string; description: string; taskId?: number | string; onConfirm: () => void; onCancel: () => void } | null;
   sendTurn: (prompt: string) => void;
   audioLevel: number;
   liveTranscript: string;
   startListening: () => void;
   stopListening: () => void;
   toggleListening: () => void;
+  isContinuousMode: boolean;
+  toggleContinuousMode: () => void;
+  proactiveBriefing: { id: string; headline: string; topic?: string } | null;
+  dismissBriefing: () => void;
 }
 
 export function useFridaySocket(): UseFridaySocketReturn {
   const [orbState, setOrbState] = useState<OrbState>("idle");
   const [isConnected, setIsConnected] = useState(false);
   const [audioLevel, setAudioLevel] = useState(0);
+  const [isContinuousMode, setIsContinuousMode] = useState(false);
+  const isContinuousModeRef = useRef(false);
+  const [proactiveBriefing, setProactiveBriefing] = useState<{ id: string; headline: string; topic?: string } | null>(null);
+
+  const toggleContinuousMode = useCallback(() => {
+    setIsContinuousMode((prev) => {
+      const next = !prev;
+      isContinuousModeRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const dismissBriefing = useCallback(() => {
+    setProactiveBriefing(null);
+  }, []);
+
   const [messages, setMessages] = useState<
     { id: string; sender: "user" | "friday"; text: string; timestamp: string }[]
   >([]);
@@ -168,6 +188,13 @@ export function useFridaySocket(): UseFridaySocketReturn {
           setOrbState("idle");
           audioTones.playCompletionChime();
           hasEndedRef.current = false;
+
+          // Continuous Conversation Loop
+          if (isContinuousModeRef.current) {
+            setTimeout(() => {
+              startListening();
+            }, 600);
+          }
         }
       };
       
@@ -331,6 +358,12 @@ export function useFridaySocket(): UseFridaySocketReturn {
              hasEndedRef.current = false;
           }
           if (taskTimerRef.current) clearInterval(taskTimerRef.current);
+        } else if (msg.type === "briefing") {
+          setProactiveBriefing({
+            id: msg.id || Date.now().toString(),
+            headline: msg.headline || msg.text || "Background Update",
+            topic: msg.topic || msg.headline,
+          });
         } else if (msg.type === "error") {
           setOrbState("idle");
           setMessages((prev) => [
@@ -653,5 +686,9 @@ export function useFridaySocket(): UseFridaySocketReturn {
     startListening,
     stopListening,
     toggleListening,
+    isContinuousMode,
+    toggleContinuousMode,
+    proactiveBriefing,
+    dismissBriefing,
   };
 }

@@ -375,10 +375,24 @@ export function TasksView() {
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-center gap-2">
                     <span className="text-xs uppercase px-2.5 py-0.5 bg-white/5 border border-white/5 rounded-full text-zinc-300 font-semibold">
                       {task.status}
                     </span>
+
+                    {(task.status === "awaiting_approval" || task.status === "pending_approval") && (
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          fetch(`/tasks/${task.id}/approve`, { method: "POST" })
+                            .then(() => fetchTasks())
+                            .catch(() => {});
+                        }}
+                        className="text-xs px-3 py-1 bg-white text-zinc-950 hover:bg-zinc-200 rounded-full uppercase tracking-wider font-bold transition-all shadow-sm"
+                      >
+                        Approve
+                      </button>
+                    )}
 
                     {!isFinished && (
                       <button

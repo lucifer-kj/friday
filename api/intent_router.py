@@ -1,8 +1,113 @@
 import re
 import time
 import logging
+from functools import lru_cache
 
 logger = logging.getLogger(__name__)
+
+# Cache for intent classification results
+@lru_cache(maxsize=1024)
+def _cached_is_crisis_query(prompt_hash: int, prompt_stripped: str) -> bool:
+    return bool(_RE_CRISIS_PATTERNS.search(prompt_stripped))
+
+@lru_cache(maxsize=1024)
+def _cached_should_web_search(prompt_hash: int, prompt_stripped: str, lower_prompt: str) -> bool:
+    greetings = ["good morning", "good evening", "good afternoon", "good day", "hello friday", "hi friday"]
+    if any(g in lower_prompt for g in greetings) and not any(k in lower_prompt for k in ["restaurant", "deal", "place to", "search", "lookup", "news", "weather"]):
+        return False
+    for kw in WEB_SEARCH_KEYWORDS:
+        if kw in lower_prompt:
+            return True
+    return False
+
+@lru_cache(maxsize=1024)
+def _cached_should_use_groq(prompt_hash: int, prompt_stripped: str, lower_prompt: str) -> bool:
+    if len(prompt_stripped) > 150:
+        return True
+    if _RE_CODE_INTENT.search(prompt_stripped):
+        return True
+    for kw in COMPLEX_KEYWORDS:
+        if kw in lower_prompt:
+            return True
+    return False
+
+@lru_cache(maxsize=1024)
+def _cached_should_get_datetime(prompt_hash: int, prompt_stripped: str) -> bool:
+    return bool(_RE_DATETIME_QUERY.search(prompt_stripped))
+
+@lru_cache(maxsize=1024)
+def _cached_should_calculate(prompt_hash: int, prompt_stripped: str) -> bool:
+    return bool(_RE_MATH_QUERY.search(prompt_stripped))
+
+@lru_cache(maxsize=1024)
+def _cached_should_get_system_status(prompt_hash: int, prompt_stripped: str) -> bool:
+    return bool(_RE_SYSTEM_STATUS_QUERY.search(prompt_stripped))
+
+@lru_cache(maxsize=512)
+def _cached_classify_execution_mode(prompt_hash: int, prompt_stripped: str, lower_prompt: str) -> dict:
+    t0 = time.perf_counter()
+    is_irreversible = False
+    irreversible_reasons = []
+    if _RE_SEND_ACTION.search(lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("send action")
+    if _RE_EMAIL_ACTION.search(lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("email side-effect")
+    if _RE_INVOICE_ACTION.search(lower_prompt) and not re.search(r'\b(what|check|view|show|list|status|where)\b.*invoice', lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("invoice action")
+    if _RE_FINANCIAL_DESTRUCTIVE.search(lower_prompt):
+        is_irreversible = True
+        irreversible_reasons.append("financial/destructive action")
+    if is_irreversible:
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+        return {
+            "mode": "plan_mode",
+            "reason": f"Action touches external/irreversible side-effects ({', '.join(irreversible_reasons)})",
+            "estimated_steps": 4 if "send" in lower_prompt else 3,
+            "is_irreversible": True
+        }
+    multi_step_matches = []
+    if _RE_BULK_QUERY.search(lower_prompt):
+        multi_step_matches.append("bulk queries across clients / overdue draft reminders")
+    if _RE_WEB_RESEARCH.search(lower_prompt):
+        multi_step_matches.append("multi-source web research + synthesis")
+    if _RE_DOC_COMPARISON.search(lower_prompt):
+        multi_step_matches.append("multi-document comparison")
+    if _RE_MULTI_STEP.search(lower_prompt):
+        multi_step_matches.append("multi-step workflow")
+    if multi_step_matches:
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+        return {
+            "mode": "plan_mode",
+            "reason": f"Task requires 3+ steps ({', '.join(multi_step_matches)})",
+            "estimated_steps": 3,
+            "is_irreversible": False
+        }
+    if _RE_CRON_SCHEDULE.search(lower_prompt):
+        elapsed_ms = (time.perf_counter() - t0) * 1000
+        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+        return {
+            "mode": "plan_mode",
+            "reason": "Recurring schedule or cron-style operational workflow",
+            "estimated_steps": 3,
+            "is_irreversible": False,
+        }
+    elapsed_ms = (time.perf_counter() - t0) * 1000
+    logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+    return {
+        "mode": "single_shot",
+        "reason": "One data source, read-only query",
+        "estimated_steps": 1,
+        "is_irreversible": False
+    }
+
+@lru_cache(maxsize=512)
+def _cached_is_status_query(prompt_hash: int, prompt_stripped: str) -> bool:
+    return bool(_RE_STATUS_QUERY.search(prompt_stripped))
 
 COMPLEX_KEYWORDS: frozenset[str] = frozenset([
     "calculate", "compound interest", "integral", "derivative", "equation",
@@ -34,11 +139,14 @@ _RE_CRISIS_PATTERNS = re.compile(
 def is_crisis_query(prompt: str) -> bool:
     """
     Evaluates whether a prompt contains crisis/self-harm/suicide indicators.
-    Executes in < 0.1ms via compiled regex.
+    Executes in < 0.1ms via compiled regex with LRU cache.
     """
-    if not prompt or not prompt.strip():
+    if not prompt:
         return False
-    return bool(_RE_CRISIS_PATTERNS.search(prompt.strip()))
+    prompt_stripped = prompt.strip()
+    if not prompt_stripped:
+        return False
+    return _cached_is_crisis_query(hash(prompt_stripped), prompt_stripped)
 
 
 WEB_SEARCH_KEYWORDS: frozenset[str] = frozenset([
@@ -54,17 +162,13 @@ WEB_SEARCH_KEYWORDS: frozenset[str] = frozenset([
 
 
 def should_web_search(prompt: str) -> bool:
-    lower = prompt.strip().lower()
-    
-    # Exclude common greetings from web search triggers
-    greetings = ["good morning", "good evening", "good afternoon", "good day", "hello friday", "hi friday"]
-    if any(g in lower for g in greetings) and not any(k in lower for k in ["restaurant", "deal", "place to", "search", "lookup", "news", "weather"]):
+    if not prompt:
         return False
-        
-    for kw in WEB_SEARCH_KEYWORDS:
-        if kw in lower:
-            return True
-    return False
+    prompt_stripped = prompt.strip()
+    if not prompt_stripped:
+        return False
+    lower_prompt = prompt_stripped.lower()
+    return _cached_should_web_search(hash(prompt_stripped), prompt_stripped, lower_prompt)
 
 
 _RE_CODE_INTENT = re.compile(
@@ -77,19 +181,15 @@ def should_use_groq(prompt: str) -> bool:
     """
     Determines whether a prompt requires Groq 70B cloud inference
     (e.g., complex code generation, long prompts, or heavy math/reasoning).
+    Uses LRU cache for repeated prompts.
     """
-    if len(prompt) > 150:
-        return True
-
-    if _RE_CODE_INTENT.search(prompt):
-        return True
-    
-    lower = prompt.lower()
-    for kw in COMPLEX_KEYWORDS:
-        if kw in lower:
-            return True
-            
-    return False
+    if not prompt:
+        return False
+    prompt_stripped = prompt.strip()
+    if not prompt_stripped:
+        return False
+    lower_prompt = prompt_stripped.lower()
+    return _cached_should_use_groq(hash(prompt_stripped), prompt_stripped, lower_prompt)
 
 
 # Pre-compiled regular expressions for sub-millisecond classification (< 1ms)
@@ -133,25 +233,35 @@ _RE_SYSTEM_STATUS_QUERY = re.compile(
 def should_get_datetime(prompt: str) -> bool:
     if not prompt:
         return False
-    return bool(_RE_DATETIME_QUERY.search(prompt.strip()))
+    prompt_stripped = prompt.strip()
+    if not prompt_stripped:
+        return False
+    return _cached_should_get_datetime(hash(prompt_stripped), prompt_stripped)
 
 
 def should_calculate(prompt: str) -> bool:
     if not prompt:
         return False
-    return bool(_RE_MATH_QUERY.search(prompt.strip()))
+    prompt_stripped = prompt.strip()
+    if not prompt_stripped:
+        return False
+    return _cached_should_calculate(hash(prompt_stripped), prompt_stripped)
 
 
 def should_get_system_status(prompt: str) -> bool:
     if not prompt:
         return False
-    return bool(_RE_SYSTEM_STATUS_QUERY.search(prompt.strip()))
+    prompt_stripped = prompt.strip()
+    if not prompt_stripped:
+        return False
+    return _cached_should_get_system_status(hash(prompt_stripped), prompt_stripped)
 
 
 def classify_execution_mode(prompt: str) -> dict:
     """
     Classifies prompt execution mode into 'single_shot' or 'plan_mode'.
     Executes in < 1 millisecond on local CPU without external API calls.
+    Uses LRU cache for repeated prompts.
     
     Returns:
         {
@@ -161,77 +271,23 @@ def classify_execution_mode(prompt: str) -> dict:
             "is_irreversible": bool
         }
     """
-    t0 = time.perf_counter()
-    lower_prompt = prompt.strip().lower()
-
-    # Rule 1: Check external / irreversible side-effects
-    is_irreversible = False
-    irreversible_reasons = []
-
-    if _RE_SEND_ACTION.search(lower_prompt):
-        is_irreversible = True
-        irreversible_reasons.append("send action")
-    if _RE_EMAIL_ACTION.search(lower_prompt):
-        is_irreversible = True
-        irreversible_reasons.append("email side-effect")
-    if _RE_INVOICE_ACTION.search(lower_prompt) and not re.search(r'\b(what|check|view|show|list|status|where)\b.*invoice', lower_prompt):
-        is_irreversible = True
-        irreversible_reasons.append("invoice action")
-    if _RE_FINANCIAL_DESTRUCTIVE.search(lower_prompt):
-        is_irreversible = True
-        irreversible_reasons.append("financial/destructive action")
-
-    if is_irreversible:
-        elapsed_ms = (time.perf_counter() - t0) * 1000
-        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+    if not prompt:
         return {
-            "mode": "plan_mode",
-            "reason": f"Action touches external/irreversible side-effects ({', '.join(irreversible_reasons)})",
-            "estimated_steps": 4 if "send" in lower_prompt else 3,
-            "is_irreversible": True
-        }
-
-    # Rule 2: Check 3+ step tasks (bulk queries, web research + synthesis, doc comparison)
-    multi_step_matches = []
-    if _RE_BULK_QUERY.search(lower_prompt):
-        multi_step_matches.append("bulk queries across clients / overdue draft reminders")
-    if _RE_WEB_RESEARCH.search(lower_prompt):
-        multi_step_matches.append("multi-source web research + synthesis")
-    if _RE_DOC_COMPARISON.search(lower_prompt):
-        multi_step_matches.append("multi-document comparison")
-    if _RE_MULTI_STEP.search(lower_prompt):
-        multi_step_matches.append("multi-step workflow")
-
-    if multi_step_matches:
-        elapsed_ms = (time.perf_counter() - t0) * 1000
-        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
-        return {
-            "mode": "plan_mode",
-            "reason": f"Task requires 3+ steps ({', '.join(multi_step_matches)})",
-            "estimated_steps": 3,
+            "mode": "single_shot",
+            "reason": "Empty prompt",
+            "estimated_steps": 1,
             "is_irreversible": False
         }
-
-    # Rule 2b: Recurring / scheduled operational workflows
-    if _RE_CRON_SCHEDULE.search(lower_prompt):
-        elapsed_ms = (time.perf_counter() - t0) * 1000
-        logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
+    prompt_stripped = prompt.strip()
+    if not prompt_stripped:
         return {
-            "mode": "plan_mode",
-            "reason": "Recurring schedule or cron-style operational workflow",
-            "estimated_steps": 3,
-            "is_irreversible": False,
+            "mode": "single_shot",
+            "reason": "Empty prompt",
+            "estimated_steps": 1,
+            "is_irreversible": False
         }
-
-    # Rule 3: Single-shot for 1 data source read-only queries
-    elapsed_ms = (time.perf_counter() - t0) * 1000
-    logger.debug(f"classify_execution_mode completed in {elapsed_ms:.4f}ms")
-    return {
-        "mode": "single_shot",
-        "reason": "One data source, read-only query",
-        "estimated_steps": 1,
-        "is_irreversible": False
-    }
+    lower_prompt = prompt_stripped.lower()
+    return _cached_classify_execution_mode(hash(prompt_stripped), prompt_stripped, lower_prompt)
 
 
 _RE_STATUS_QUERY = re.compile(
@@ -242,6 +298,11 @@ _RE_STATUS_QUERY = re.compile(
 
 def is_status_query(prompt: str) -> bool:
     """Check if the prompt is asking for the status of an ongoing or completed task."""
-    return bool(_RE_STATUS_QUERY.search(prompt))
+    if not prompt:
+        return False
+    prompt_stripped = prompt.strip()
+    if not prompt_stripped:
+        return False
+    return _cached_is_status_query(hash(prompt_stripped), prompt_stripped)
 
 

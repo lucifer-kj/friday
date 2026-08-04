@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { CheckCircle2, Circle, Play, XCircle, Clock, ChevronRight, Trash2, RefreshCw } from "lucide-react";
 
 export interface TaskStep {
   step_id?: number | string;
@@ -381,6 +382,12 @@ export function TasksView() {
                     </span>
 
                     {(task.status === "awaiting_approval" || task.status === "pending_approval") && (
+                      <span className="text-[10px] px-2 py-0.5 bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-full font-mono font-bold animate-pulse">
+                        AWAITING APPROVAL
+                      </span>
+                    )}
+
+                    {(task.status === "awaiting_approval" || task.status === "pending_approval") && (
                       <button
                         onClick={(e) => {
                           e.stopPropagation();
@@ -424,7 +431,7 @@ export function TasksView() {
                     {/* Progress Bar */}
                     <div className="w-full bg-white/5 h-2 rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-cyan-400 transition-all duration-300 rounded-full"
+                        className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400 transition-all duration-500 rounded-full"
                         style={{ width: `${progressPercent}%` }}
                       />
                     </div>
@@ -436,17 +443,12 @@ export function TasksView() {
                         const stepActive = step.status === "in_progress" || step.status === "running";
                         const stepFailed = step.status === "failed";
 
-                        let symbol = "○";
-                        if (stepDone) symbol = "✓";
-                        if (stepActive) symbol = "▶";
-                        if (stepFailed) symbol = "✗";
-
                         return (
                           <div
                             key={step.step_id || idx}
                             className={`text-xs p-2.5 rounded-lg border flex items-center justify-between transition-all ${
                               stepDone
-                                ? "bg-white/5 border-white/5 text-zinc-500 line-through"
+                                ? "bg-white/[0.02] border-white/5 text-zinc-400 opacity-60"
                                 : stepActive
                                 ? "bg-white/10 border-cyan-500/30 text-cyan-300 font-semibold"
                                 : stepFailed
@@ -455,8 +457,16 @@ export function TasksView() {
                             }`}
                           >
                             <div className="flex items-center gap-2">
-                              <span className="font-bold">{symbol}</span>
-                              <span>{step.title}</span>
+                              {stepDone ? (
+                                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                              ) : stepActive ? (
+                                <Play className="w-3.5 h-3.5 text-cyan-400" />
+                              ) : stepFailed ? (
+                                <XCircle className="w-3.5 h-3.5 text-red-400" />
+                              ) : (
+                                <Circle className="w-3.5 h-3.5 text-zinc-500" />
+                              )}
+                              <span className={stepDone ? "line-through" : ""}>{step.title}</span>
                             </div>
                             <span className="text-[9px] uppercase font-mono text-zinc-500">
                               {step.status}
@@ -510,23 +520,44 @@ export function TasksView() {
               </p>
             </div>
 
-            {/* Step Timeline & Logs */}
-            <div className="space-y-3 overflow-y-auto pr-1 flex-1">
-              <span className="text-[10px] text-zinc-500 font-mono uppercase tracking-widest block">Execution Step Logs & Audit Trail</span>
-              <div className="space-y-2">
-                {getTaskSteps(selectedTask).map((step, idx) => (
-                  <div key={idx} className="p-3 bg-black/50 border border-white/5 rounded-xl space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="font-semibold text-white">Step {step.step_id || idx + 1}: {step.title}</span>
-                      <span className="text-[10px] uppercase font-mono text-cyan-400 font-bold">{step.status}</span>
-                    </div>
-                    <p className="text-[11px] text-zinc-400 font-mono">
-                      Log Payload: Step executed by FRIDAY Agent. Status verified in memory.db audit ledger.
-                    </p>
-                  </div>
-                ))}
+{/* Step Timeline & Logs */}
+              <div className="space-y-3 overflow-y-auto pr-1 flex-1">
+                <span className="text-[10px] text-zinc-500 font-mono uppercase tracking-widest block">Execution Step Logs & Audit Trail</span>
+                <div className="space-y-2">
+                  {getTaskSteps(selectedTask).map((step, idx) => {
+                    const stepDone = step.status === "completed" || step.status === "done";
+                    const stepActive = step.status === "in_progress" || step.status === "running";
+                    const stepFailed = step.status === "failed";
+
+                    return (
+                      <div key={idx} className="p-3 bg-black/50 border border-white/5 rounded-xl space-y-1">
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="font-semibold text-white flex items-center gap-2">
+                            {stepDone ? (
+                              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" />
+                            ) : stepActive ? (
+                              <Play className="w-3.5 h-3.5 text-cyan-400" />
+                            ) : stepFailed ? (
+                              <XCircle className="w-3.5 h-3.5 text-red-400" />
+                            ) : (
+                              <Circle className="w-3.5 h-3.5 text-zinc-500" />
+                            )}
+                            Step {step.step_id || idx + 1}: {step.title}
+                          </span>
+                          <span className={`text-[10px] uppercase font-mono font-bold ${
+                            stepDone ? "text-emerald-400" : stepActive ? "text-cyan-400" : stepFailed ? "text-red-400" : "text-zinc-500"
+                          }`}>
+                            {step.status}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-zinc-500 font-mono">
+                          {stepDone ? "Completed successfully" : stepActive ? "In progress..." : stepFailed ? "Failed — check system logs" : "Awaiting execution"}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
               </div>
-            </div>
 
             {/* Modal Actions */}
             <div className="flex justify-end gap-3 pt-4 border-t border-white/10">

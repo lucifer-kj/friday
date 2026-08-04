@@ -10,24 +10,28 @@ import TasksView from "@/components/views/TasksView";
 import CronCalendarView from "@/components/views/CronCalendarView";
 import SettingsView from "@/components/views/SettingsView";
 import LogsView from "@/components/views/LogsView";
+import { CheckpointToast } from "@/components/CheckpointToast";
 
 export default function Home() {
-  const {
-    orbState,
-    setOrbState,
-    isConnected,
-    messages,
-    activeTask,
-    checkpointInfo,
-    sendTurn,
-    audioLevel,
-    liveTranscript,
-    toggleListening,
-    isContinuousMode,
-    toggleContinuousMode,
-    proactiveBriefing,
-    dismissBriefing,
-  } = useFridaySocket();
+const {
+     orbState,
+     setOrbState,
+     isConnected,
+     messages,
+     activeTask,
+     checkpointInfo,
+     smartApproval,
+     sendTurn,
+     cancelStream,
+     dismissSmartApproval,
+     audioLevel,
+     liveTranscript,
+     toggleListening,
+     isContinuousMode,
+     toggleContinuousMode,
+     proactiveBriefing,
+     dismissBriefing,
+   } = useFridaySocket();
 
   const [activeTab, setActiveTab] = useState("DASHBOARD");
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
@@ -49,21 +53,24 @@ export default function Home() {
       {/* Main View Container (Full height flex-1) */}
       <main className="flex-1 flex flex-col h-full overflow-hidden bg-[#09090b] relative">
         {activeTab === "DASHBOARD" && (
-          <DashboardView
-            orbState={orbState}
-            audioLevel={audioLevel}
-            checkpointInfo={checkpointInfo}
-            onOrbClick={toggleListening}
-            liveTranscript={liveTranscript}
-            messages={messages}
-            onSendMessage={handleSendMessage}
-            activeTask={activeTask}
-            isConnected={isConnected}
-            isContinuousMode={isContinuousMode}
-            onToggleContinuousMode={toggleContinuousMode}
-            proactiveBriefing={proactiveBriefing}
-            onDismissBriefing={dismissBriefing}
-          />
+<DashboardView
+             orbState={orbState}
+             audioLevel={audioLevel}
+             checkpointInfo={checkpointInfo}
+             smartApproval={smartApproval}
+             onOrbClick={toggleListening}
+             onCancelStream={cancelStream}
+             onDismissSmartApproval={dismissSmartApproval}
+             liveTranscript={liveTranscript}
+             messages={messages}
+             onSendMessage={handleSendMessage}
+             activeTask={activeTask}
+             isConnected={isConnected}
+             isContinuousMode={isContinuousMode}
+             onToggleContinuousMode={toggleContinuousMode}
+             proactiveBriefing={proactiveBriefing}
+             onDismissBriefing={dismissBriefing}
+           />
         )}
 
         {activeTab === "SYSTEM VITALS" && (
@@ -133,6 +140,9 @@ export default function Home() {
             </div>
           </div>
         )}
+
+        {/* Global Checkpoint Toast - renders above all views */}
+        <CheckpointToast checkpointInfo={checkpointInfo} />
       </main>
     </div>
   );

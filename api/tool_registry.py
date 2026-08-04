@@ -9,11 +9,19 @@ import operator
 import datetime
 import json
 from typing import Dict, Any, List, Optional, Callable
+from functools import lru_cache
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import memory
 
 logger = logging.getLogger(__name__)
+
+
+# Cached tool lookup - avoids repeated dict access for hot tools
+@lru_cache(maxsize=32)
+def _get_cached_tool(name: str) -> Optional[Dict[str, Any]]:
+    """Fast cached tool lookup. Registry dict is already O(1) but cache helps with hot paths."""
+    return None  # Will be populated by ToolRegistry
 
 
 # ── Tool Handler Functions ──────────────────────────────────────────────────
@@ -384,6 +392,7 @@ async def _handler_get_weather(args: Dict[str, Any]) -> Dict[str, Any]:
 class ToolRegistry:
     def __init__(self):
         self._tools: Dict[str, Dict[str, Any]] = {}
+        self._handler_cache: Dict[str, Callable] = {}
 
     def register(self, name: str, description: str, parameters: Dict[str, Any], handler: Callable):
         self._tools[name] = {
@@ -392,9 +401,20 @@ class ToolRegistry:
             "parameters": parameters,
             "handler": handler
         }
+        # Cache handler for fast access
+        self._handler_cache[name] = handler
 
     def get_tool(self, name: str) -> Optional[Dict[str, Any]]:
         return self._tools.get(name)
+
+    def get_handler(self, name: str) -> Optional[Callable]:
+        """Fast handler lookup without dict overhead for tool metadata."""
+        return self._handler_cache.get(name)
+
+    def get_parameters(self, name: str) -> Optional[Dict[str, Any]]:
+        """Fast parameter schema lookup."""
+        tool = self._tools.get(name)
+        return tool["parameters"] if tool else None
 
     def list_tools(self) -> List[Dict[str, Any]]:
         return [

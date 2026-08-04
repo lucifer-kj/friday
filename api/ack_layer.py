@@ -7,6 +7,33 @@ logger = logging.getLogger(__name__)
 
 # Tiered Phrase Pools
 PHRASE_POOLS = {
+    "making_plan": [
+        "Okay, making the plan for you now...",
+        "Understood, drafting the plan right away...",
+        "Got it, setting up the execution plan...",
+        "Sure, building out the steps for this...",
+        "On it, mapping out the plan now..."
+    ],
+    "extracting_info": [
+        "Got it, extracting the information now...",
+        "Pulling those details together for you...",
+        "Searching our records to extract what you need...",
+        "Gathering and extracting the data now...",
+        "Looking into this and extracting the relevant details..."
+    ],
+    "problem_solving": [
+        "On it, analyzing this complex task...",
+        "Understood, working through the solution...",
+        "Analyzing the problem and setting up the pipeline...",
+        "Got it, processing this complex workflow...",
+        "Breaking down the problem and getting to work..."
+    ],
+    "scheduling": [
+        "Sure, setting up the schedule...",
+        "Got it, configuring the task schedule...",
+        "On it, scheduling this right now...",
+        "Setting the reminder and schedule for you..."
+    ],
     "web_search": [
         "Looking that up on the web...",
         "Checking the internet for you...",
@@ -29,10 +56,10 @@ PHRASE_POOLS = {
         "Calculating now..."
     ],
     "generic_fast": [
-        "Okay, let me check that.",
+        "Okay, doing that now.",
+        "On it.",
         "One sec.",
-        "Give me a moment.",
-        "Checking that for you.",
+        "Working on it.",
         "Right away."
     ],
     "generic_medium": [
@@ -128,16 +155,36 @@ def estimate_duration_tier(
         return "fast"
 
 
-def select_ack(tier: str, entity_name: Optional[str] = None, scenario: str = None) -> str:
+def detect_ack_scenario(prompt: str) -> Optional[str]:
+    """Detects task-specific scenario from prompt text to select natural, intent-aware acknowledgment phrases."""
+    if not prompt:
+        return None
+    p_lower = prompt.lower()
+    if any(w in p_lower for w in ["plan", "roadmap", "strategy", "checklist", "steps", "outline", "draft a plan"]):
+        return "making_plan"
+    if any(w in p_lower for w in ["extract", "pull", "retrieve", "find details", "summarize data", "get information"]):
+        return "extracting_info"
+    if any(w in p_lower for w in ["schedule", "remind", "reminder", "cron", "set timer"]):
+        return "scheduling"
+    if any(w in p_lower for w in ["solve", "debug", "complex", "calculate", "analyze", "pipeline", "workflow"]):
+        return "problem_solving"
+    return None
+
+
+def select_ack(tier: str, entity_name: Optional[str] = None, scenario: str = None, prompt: str = "") -> str:
     """
     Selects an acknowledgment phrase.
     - If entity_name is resolved instantly without delay, prefers custom template (e.g. "Checking {entity_name}'s account now") if not recently used.
+    - Autodetects task scenario (making_plan, extracting_info, problem_solving, scheduling) if scenario is not explicitly supplied.
     - Selects next non-repeated phrase from tier pool.
     - Ensures NO phrase repeats back-to-back in session history.
     - Speed < 0.01 ms.
     """
     t0 = time.perf_counter()
     global _history
+
+    if not scenario and prompt:
+        scenario = detect_ack_scenario(prompt)
 
     last_phrase = _history[-1] if _history else None
     selected_phrase = None

@@ -63,23 +63,15 @@ export function CronCalendarView() {
         cronList = Array.isArray(data) ? data : Array.isArray(data.jobs) ? data.jobs : [];
       }
 
-      let taskList: CronJob[] = [];
+      // Fetch tasks separately for the reminder panel (not merged into calendar)
+      let taskList: any[] = [];
       if (taskRes && taskRes.ok) {
         const tData = await taskRes.json();
-        const rawTasks = Array.isArray(tData) ? tData : Array.isArray(tData.tasks) ? tData.tasks : [];
-        taskList = rawTasks.map((t: any) => ({
-          id: t.id + 1000,
-          name: `[REMINDER] ${t.title}`,
-          schedule: t.due_date || "Once / Scheduled",
-          tool_name: "create_task",
-          enabled: t.status !== "completed" && t.status !== "cancelled",
-          last_run: t.created_at,
-          next_run: t.due_date || t.created_at,
-          run_count: t.status === "completed" ? 1 : 0
-        }));
+        taskList = Array.isArray(tData) ? tData : Array.isArray(tData.tasks) ? tData.tasks : [];
       }
 
-      setJobs([...cronList, ...taskList]);
+      setJobs(cronList);
+      setTasks(taskList);
     } catch (err: any) {
       console.error("Error fetching cron jobs:", err);
       setErrorMsg(err.message || "Failed to load cron jobs from server");
@@ -87,6 +79,8 @@ export function CronCalendarView() {
       setLoading(false);
     }
   }, []);
+
+  const [tasks, setTasks] = useState<any[]>([]);
 
   useEffect(() => {
     fetchCronJobs();
@@ -195,11 +189,17 @@ export function CronCalendarView() {
   // Check jobs scheduled for selected day
   const getJobsForDate = (dayNum: number) => {
     const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(dayNum).padStart(2, "0")}`;
-    return jobs.filter((j) => {
+    const cronMatches = jobs.filter((j) => {
       if (j.next_run && j.next_run.startsWith(dateStr)) return true;
       if (j.last_run && j.last_run.startsWith(dateStr)) return true;
       return false;
     });
+    const taskMatches = tasks.filter((t) => {
+      if (t.due_date && t.due_date.startsWith(dateStr)) return true;
+      if (t.created_at && t.created_at.startsWith(dateStr)) return true;
+      return false;
+    });
+    return [...cronMatches, ...taskMatches];
   };
 
   const selectedDateJobs = selectedDate ? getJobsForDate(selectedDate.getDate()) : [];
@@ -264,10 +264,9 @@ export function CronCalendarView() {
           </div>
         </div>
         <div className="p-4 bg-white/5 border border-white/5 rounded-xl shadow-lg backdrop-blur-md">
-          <div className="text-[10px] text-zinc-400 uppercase font-semibold">SYSTEM HEALTH</div>
-          <div className="text-2xl font-serif font-light text-emerald-400 mt-1 flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-emerald-400" />
-            100%
+          <div className="text-[10px] text-zinc-400 uppercase font-semibold">PENDING TASKS</div>
+          <div className="text-2xl font-serif font-light text-amber-400 mt-1">
+            {tasks.filter((t) => t.status === "pending" || t.status === "in_progress").length}
           </div>
         </div>
         <div className="p-4 bg-white/5 border border-white/5 rounded-xl shadow-lg backdrop-blur-md">
@@ -398,16 +397,16 @@ export function CronCalendarView() {
             )}
           </div>
 
-          {/* Active Cron Jobs & Instant Reminders List */}
+          {/* Active Cron Jobs & Pending Tasks */}
           <div className="p-6 bg-white/5 border border-white/5 rounded-2xl shadow-xl backdrop-blur-md space-y-4">
             <div className="flex items-center justify-between border-b border-white/5 pb-3">
               <span className="text-xs font-semibold uppercase text-white tracking-wider flex items-center gap-2">
                 <Clock className="w-4 h-4 text-cyan-400" />
-                Schedules & Reminders ({jobs.length})
+                Schedules & Reminders ({jobs.length} crons, {tasks.length} tasks)
               </span>
             </div>
 
-            {loading && jobs.length === 0 && (
+            {loading && jobs.length === 0 && tasks.length === 0 && (
               <div className="py-6 text-center text-xs text-zinc-400 font-mono">
                 Loading cron engine state...
               </div>
@@ -419,53 +418,99 @@ export function CronCalendarView() {
               </div>
             )}
 
-            {!loading && jobs.length === 0 && (
+            {!loading && jobs.length === 0 && tasks.length === 0 && (
               <div className="py-8 text-center border border-dashed border-white/10 rounded-xl text-xs text-zinc-500">
-                No active cron jobs found. Click "New Cron Job" above to schedule automated tasks.
+                No active cron jobs or pending tasks found. Click "New Cron Job" above to schedule automated tasks.
               </div>
             )}
 
-            <div className="space-y-3 max-h-[320px] overflow-y-auto pr-1">
-              {jobs.map((job) => (
-                <div
-                  key={job.id}
-                  className="p-4 bg-black/40 border border-white/5 rounded-xl space-y-3 hover:border-white/15 transition-all"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
-                      <span className="text-sm font-semibold text-white">{job.name}</span>
+            {/* Cron Jobs Section */}
+            {jobs.length > 0 && (
+              <div className="space-y-3">
+                <div className="text-[10px] uppercase font-mono text-zinc-500 tracking-wider">Cron Jobs</div>
+                {jobs.map((job) => (
+                  <div
+                    key={job.id}
+                    className="p-4 bg-black/40 border border-white/5 rounded-xl space-y-3 hover:border-white/15 transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
+                        <span className="text-sm font-semibold text-white">{job.name}</span>
+                      </div>
+                      <button
+                        onClick={() => handleDeleteCron(job.id)}
+                        className="p-1.5 text-zinc-500 hover:text-red-400 hover:bg-red-950/30 rounded-lg transition-colors"
+                        title="Remove Cron Job"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
-                    <button
-                      onClick={() => handleDeleteCron(job.id)}
-                      className="p-1.5 text-zinc-500 hover:text-red-400 hover:bg-red-950/30 rounded-lg transition-colors"
-                      title="Remove Cron Job"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-zinc-400 bg-white/5 p-2.5 rounded-lg border border-white/5">
-                    <div>
-                      <span className="text-zinc-500 block text-[9px] uppercase">Schedule</span>
-                      <span className="text-cyan-300 font-semibold">{getHumanSchedule(job.schedule)}</span>
-                    </div>
-                    <div>
-                      <span className="text-zinc-500 block text-[9px] uppercase">Expression</span>
-                      <span className="text-zinc-300">{job.schedule}</span>
-                    </div>
-                    <div>
-                      <span className="text-zinc-500 block text-[9px] uppercase">Tool</span>
-                      <span className="text-zinc-300">{job.tool_name}</span>
-                    </div>
-                    <div>
-                      <span className="text-zinc-500 block text-[9px] uppercase">Runs</span>
-                      <span className="text-zinc-300">{job.run_count || 0} times</span>
+                    <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-zinc-400 bg-white/5 p-2.5 rounded-lg border border-white/5">
+                      <div>
+                        <span className="text-zinc-500 block text-[9px] uppercase">Schedule</span>
+                        <span className="text-cyan-300 font-semibold">{getHumanSchedule(job.schedule)}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block text-[9px] uppercase">Expression</span>
+                        <span className="text-zinc-300">{job.schedule}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block text-[9px] uppercase">Tool</span>
+                        <span className="text-zinc-300">{job.tool_name}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block text-[9px] uppercase">Runs</span>
+                        <span className="text-zinc-300">{job.run_count || 0} times</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            )}
+
+            {/* Pending Tasks Section */}
+            {tasks.length > 0 && (
+              <div className="space-y-3">
+                <div className="text-[10px] uppercase font-mono text-zinc-500 tracking-wider">Pending Tasks</div>
+                {tasks.map((task) => (
+                  <div
+                    key={task.id}
+                    className="p-4 bg-black/40 border border-white/5 rounded-xl space-y-3 hover:border-white/15 transition-all"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-amber-400" />
+                        <span className="text-sm font-semibold text-white">{task.title}</span>
+                      </div>
+                      <span className="text-[10px] px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-400 font-mono">
+                        #{task.id}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-[11px] font-mono text-zinc-400 bg-white/5 p-2.5 rounded-lg border border-white/5">
+                      <div>
+                        <span className="text-zinc-500 block text-[9px] uppercase">Status</span>
+                        <span className="text-amber-300 font-semibold">{task.status}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block text-[9px] uppercase">Due Date</span>
+                        <span className="text-zinc-300">{task.due_date || "N/A"}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block text-[9px] uppercase">Priority</span>
+                        <span className="text-zinc-300">P{task.priority || 2}</span>
+                      </div>
+                      <div>
+                        <span className="text-zinc-500 block text-[9px] uppercase">Created</span>
+                        <span className="text-zinc-300">{task.created_at ? new Date(task.created_at).toLocaleDateString() : "N/A"}</span>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
       </div>

@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 import tempfile
+from datetime import datetime, timezone
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
@@ -12,6 +13,9 @@ try:
     import psutil
 except ImportError:
     psutil = None
+
+# Proactive notification settings
+PROACTIVE_CHECK_INTERVAL_SEC = 30  # How often to check for urgent alerts (tunable constant)
 
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, UploadFile, File
@@ -58,6 +62,93 @@ def log_info(msg: str) -> None:
     entry = f"[{timestamp}] {msg}"
     logger.info(msg)
     LOG_HISTORY.append(entry)
+
+
+# Global flag to track if a response is currently streaming (for proactive guard)
+_response_streaming = False
+
+
+def set_response_streaming(value: bool) -> None:
+    """Set whether a response is currently streaming (for proactive guard)."""
+    global _response_streaming
+    _response_streaming = value
+
+
+def is_response_streaming() -> bool:
+    """Check if a response is currently streaming (for proactive guard)."""
+    return _response_streaming
+
+
+async def _deliver_proactive_alert(alert: dict, websocket: WebSocket) -> bool:
+    """Deliver a proactive alert via the existing TTS pipeline.
+    Returns True if delivered successfully."""
+    try:
+        message = alert["message"]
+        alert_id = alert["id"]
+        
+        log_info(f"[Proactive] Delivering alert #{alert_id}: {message[:60]}...")
+        
+        # Send token event with source=proactive
+        await websocket.send_text(json.dumps({
+            "type": "token", 
+            "text": message,
+            "source": "proactive"
+        }))
+        
+        # Synthesize audio using existing TTS pipeline
+        pcm = await stream_engine.synthesize_clause(message)
+        if pcm:
+            await websocket.send_bytes(pcm)
+        
+        # Mark alert as delivered
+        memory.mark_alert_delivered(alert_id)
+        log_info(f"[Proactive] Alert #{alert_id} delivered successfully")
+        return True
+    except Exception as e:
+        log_info(f"[Proactive] Failed to deliver alert #{alert.get('id', '?')}: {e}")
+        return False
+
+
+async def _proactive_checker_loop(app: FastAPI):
+    """Background task that periodically checks for urgent proactive alerts."""
+    log_info(f"[Proactive] Background checker started (interval: {PROACTIVE_CHECK_INTERVAL_SEC}s)")
+    
+    while True:
+        try:
+            await asyncio.sleep(PROACTIVE_CHECK_INTERVAL_SEC)
+            
+            # Check if WebSocket client is connected
+            ws = app.state.active_websocket
+            if ws is None:
+                continue  # No client connected, skip
+            
+            # Check if a response is currently streaming (guard against overlap)
+            if is_response_streaming():
+                continue  # Defer until current response finishes
+            
+            # Query for urgent proactive alerts
+            urgent_alerts = memory.get_pending_alerts(limit=1, proactive_only=True)
+            if not urgent_alerts:
+                continue  # No urgent alerts
+            
+            # Deliver the most urgent alert
+            alert = urgent_alerts[0]
+            log_info(f"[Proactive] Found urgent alert #{alert['id']}, delivering proactively")
+            
+            # Set streaming flag to guard against new user requests during proactive delivery
+            set_response_streaming(True)
+            
+            try:
+                await _deliver_proactive_alert(alert, app.state.active_websocket)
+            finally:
+                set_response_streaming(False)
+                
+        except asyncio.CancelledError:
+            log_info("[Proactive] Background checker cancelled")
+            break
+        except Exception as e:
+            log_info(f"[Proactive] Checker loop error: {e}")
+            # Continue running on error
     if len(LOG_HISTORY) > 300:
         LOG_HISTORY.pop(0)
 
@@ -98,6 +189,9 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         log_info(f"Failed to start llama-server daemon: {e}")
     app.state.llama_proc = llama_proc
+    app.state.active_websocket = None
+    # Start proactive notification background checker
+    proactive_task = asyncio.create_task(_proactive_checker_loop(app))
     # Pre-load Piper TTS model so first request isn't delayed by ONNX cold-start
     log_info("Pre-loading Piper TTS voice model...")
     stream_engine.get_piper_voice()
@@ -106,6 +200,11 @@ async def lifespan(app: FastAPI):
     log_info("Friday Engine Started. System Initialized.")
     yield
     # Shutdown
+    proactive_task.cancel()
+    try:
+        await proactive_task
+    except asyncio.CancelledError:
+        pass
     await scheduler.stop()
     if llama_proc:
         llama_server_manager.lifespan_shutdown(llama_proc)
@@ -600,7 +699,10 @@ async def chat(payload: ChatRequest):
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
+    # Register active WebSocket for proactive notifications
+    websocket.app.state.active_websocket = websocket
     log_info("WebSocket Client Connected over /ws")
+    stream_task: asyncio.Task | None = None
     try:
         while True:
             message = await websocket.receive()
@@ -648,6 +750,18 @@ async def websocket_endpoint(websocket: WebSocket):
                                 )
                                 reply_text = result.get("reply", "Checkpoint processed.")
                                 await websocket.send_text(json.dumps({"type": "token", "text": reply_text}))
+                                await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
+                            checkpoint_handled = True
+                        elif data.get("type") == "cancel_stream":
+                            # Cancel any in-flight stream
+                            if stream_task and not stream_task.done():
+                                log_info("[WS] Received cancel_stream, cancelling active stream task")
+                                stream_task.cancel()
+                                try:
+                                    await stream_task
+                                except asyncio.CancelledError:
+                                    pass
+                                # Send end to reset client state
                                 await websocket.send_text(json.dumps({"type": "end", "stream_seconds": 0.0}))
                             checkpoint_handled = True
                         else:
@@ -842,20 +956,17 @@ async def websocket_endpoint(websocket: WebSocket):
                 log_info(f"Starting Stream Engine for: '{prompt_text}'")
                 t_stream_start = time.time()
                 
-                async for item in stream_engine.stream_pipeline(prompt_text, memory_context=mem_ctx):
-                    if item["type"] == "token":
-                        full_reply += item["content"]
-                        await websocket.send_text(json.dumps({"type": "token", "text": item["content"]}))
-                    elif item["type"] == "audio":
-                        await websocket.send_bytes(item["content"])
-                    elif item["type"].startswith("latency"):
-                        await websocket.send_text(json.dumps(item))
-
-                t_stream_end = time.time() - t_stream_start
-                asyncio.create_task(memory.background_memory_maintenance(prompt_text, full_reply))
-                memory.semantic_cache.put(prompt_text, full_reply, b"")
-                log_info(f"Stream Engine Complete in {t_stream_end:.2f}s. Full Reply: '{full_reply}'")
-                await websocket.send_text(json.dumps({"type": "end", "stream_seconds": round(t_stream_end, 2)}))
+                # Wrap stream in a task so it can be cancelled via cancel_stream message
+                stream_task = asyncio.create_task(run_stream_engine(prompt_text, mem_ctx, websocket))
+                try:
+                    await stream_task
+                except asyncio.CancelledError:
+                    log_info("[WS] Stream task was cancelled")
+                    # The cancel_stream handler already sends "end"
+                    raise
+                except Exception as e:
+                    log_info(f"[WS] Stream task error: {e}")
+                    raise
 
     except WebSocketDisconnect:
         log_info("WebSocket Client Disconnected")
@@ -865,3 +976,45 @@ async def websocket_endpoint(websocket: WebSocket):
             await websocket.send_text(json.dumps({"type": "error", "error": str(e)}))
         except Exception:
             pass
+    finally:
+        # Clear active websocket on disconnect
+        if websocket.app.state.active_websocket is websocket:
+            websocket.app.state.active_websocket = None
+
+
+async def run_stream_engine(prompt_text: str, mem_ctx: str, websocket: WebSocket) -> None:
+    """Run the stream engine and send tokens/audio via websocket. Can be cancelled."""
+    full_reply = ""
+    t_stream_start = time.time()
+    
+    # Set streaming flag for proactive guard
+    set_response_streaming(True)
+    
+    try:
+        async for item in stream_engine.stream_pipeline(prompt_text, memory_context=mem_ctx):
+            if item["type"] == "token":
+                full_reply += item["content"]
+                await websocket.send_text(json.dumps({"type": "token", "text": item["content"]}))
+            elif item["type"] == "audio":
+                await websocket.send_bytes(item["content"])
+            elif item["type"].startswith("latency"):
+                await websocket.send_text(json.dumps(item))
+        
+        t_stream_end = time.time() - t_stream_start
+        asyncio.create_task(memory.background_memory_maintenance(prompt_text, full_reply))
+        memory.semantic_cache.put(prompt_text, full_reply, b"")
+        log_info(f"Stream Engine Complete in {t_stream_end:.2f}s. Full Reply: '{full_reply}'")
+
+        # Mark pending alerts as delivered after successful stream completion
+        try:
+            pending_alerts = memory.get_pending_alerts(limit=50)
+            for alert in pending_alerts:
+                if alert.get("due_at") and alert["due_at"] <= datetime.now(timezone.utc).isoformat():
+                    memory.mark_alert_delivered(alert["id"])
+        except Exception as e:
+            log_info(f"[Pending Alerts] Failed to mark alerts delivered: {e}")
+
+        await websocket.send_text(json.dumps({"type": "end", "stream_seconds": round(t_stream_end, 2)}))
+    finally:
+        # Clear streaming flag for proactive guard
+        set_response_streaming(False)

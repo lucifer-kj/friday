@@ -6,29 +6,39 @@ import { TaskStep } from "@/components/TaskChecklistPanel";
 import { audioTones } from "@/utils/audioTones";
 
 export interface UseFridaySocketReturn {
-  orbState: OrbState;
-  setOrbState: (state: OrbState) => void;
-  isConnected: boolean;
-  messages: { id: string; sender: "user" | "friday"; text: string; timestamp: string }[];
-  activeTask: {
-    taskId: number | string;
-    title: string;
-    steps: TaskStep[];
-    elapsedSeconds: number;
-    isOverrun: boolean;
-  } | null;
-  checkpointInfo: { actionType: string; description: string; taskId?: number | string; onConfirm: () => void; onCancel: () => void } | null;
-  sendTurn: (prompt: string) => void;
-  audioLevel: number;
-  liveTranscript: string;
-  startListening: () => void;
-  stopListening: () => void;
-  toggleListening: () => void;
-  isContinuousMode: boolean;
-  toggleContinuousMode: () => void;
-  proactiveBriefing: { id: string; headline: string; topic?: string } | null;
-  dismissBriefing: () => void;
-}
+   orbState: OrbState;
+   setOrbState: (state: OrbState) => void;
+   isConnected: boolean;
+   messages: { id: string; sender: "user" | "friday"; text: string; timestamp: string }[];
+   activeTask: {
+     taskId: number | string;
+     title: string;
+     steps: TaskStep[];
+     elapsedSeconds: number;
+     isOverrun: boolean;
+   } | null;
+   checkpointInfo: { actionType: string; description: string; taskId?: number | string; onConfirm: () => void; onCancel: () => void } | null;
+   smartApproval: {
+     taskId: number | string;
+     title: string;
+     steps: string[];
+     summary: string;
+     onConfirm: () => void;
+     onCancel: () => void;
+   } | null;
+   sendTurn: (prompt: string) => void;
+   cancelStream: () => void;
+   dismissSmartApproval: () => void;
+   audioLevel: number;
+   liveTranscript: string;
+   startListening: () => void;
+   stopListening: () => void;
+   toggleListening: () => void;
+   isContinuousMode: boolean;
+   toggleContinuousMode: () => void;
+   proactiveBriefing: { id: string; headline: string; topic?: string } | null;
+   dismissBriefing: () => void;
+ }
 
 export function useFridaySocket(): UseFridaySocketReturn {
   const [orbState, setOrbState] = useState<OrbState>("idle");
@@ -70,6 +80,21 @@ export function useFridaySocket(): UseFridaySocketReturn {
     onCancel: () => void;
   } | null>(null);
 
+  // Smart approval flow for complex multi-step tasks
+  const [smartApproval, setSmartApproval] = useState<{
+    taskId: number | string;
+    title: string;
+    steps: string[];
+    summary: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+  } | null>(null);
+  const smartApprovalTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const smartApprovalActiveRef = useRef(false);
+
+  // Stream cancellation flag
+  const isStreamCancelledRef = useRef(false);
+
   const socketRef = useRef<WebSocket | null>(null);
   const currentReplyRef = useRef<string>("");
 
@@ -85,6 +110,12 @@ export function useFridaySocket(): UseFridaySocketReturn {
   const activeSourceNodeRef = useRef<AudioBufferSourceNode | null>(null);
   // Turn end packet flag tracking
   const hasEndedRef = useRef(false);
+
+  // Phase 3: Proactive listening window state
+  const PROACTIVE_LISTEN_WINDOW_MS = 6000;
+  const proactiveWindowActiveRef = useRef(false);
+  const proactiveWindowTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const lastMessageSourceRef = useRef<string | null>(null);
 
   // Initialize Audio Context on first interaction
   const initAudio = () => {
@@ -129,6 +160,110 @@ export function useFridaySocket(): UseFridaySocketReturn {
     nextPlayTimeRef.current = 0;
     setAudioLevel(0);
   }, []);
+
+  // Cancel the in-flight stream: stop audio, send cancel to backend, remove last user prompt
+  const cancelStream = useCallback(() => {
+    // Clear proactive window timer if active
+    if (proactiveWindowTimerRef.current) {
+      clearTimeout(proactiveWindowTimerRef.current);
+      proactiveWindowTimerRef.current = null;
+    }
+    proactiveWindowActiveRef.current = false;
+
+    isStreamCancelledRef.current = true;
+    stopAudio();
+    currentReplyRef.current = "";
+    setOrbState("idle");
+
+    // Remove last user message (the one that triggered the stream)
+    setMessages((prev) => {
+      const lastUserIdx = prev.length - 1;
+      if (lastUserIdx >= 0 && prev[lastUserIdx].sender === "user") {
+        return prev.slice(0, lastUserIdx);
+      }
+      return prev;
+    });
+
+    // Remove any partial friday message that was being streamed
+    setMessages((prev) => {
+      const lastFriIdx = prev.length - 1;
+      if (lastFriIdx >= 0 && prev[lastFriIdx].sender === "friday") {
+        return prev.slice(0, lastFriIdx);
+      }
+      return prev;
+    });
+
+    // Send cancel to backend
+    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify({ type: "cancel_stream" }));
+    }
+
+    // Reset cancellation flag after a short delay
+    setTimeout(() => {
+      isStreamCancelledRef.current = false;
+    }, 100);
+  }, [stopAudio]);
+
+  // Phase 3: Start a timed listening window after a proactive notification finishes speaking
+  function startProactiveListeningWindow(): void {
+    // Guard: don't start if already in conversation or already in a proactive window
+    if (orbState !== "idle") return;
+    if (proactiveWindowActiveRef.current) return;
+
+    proactiveWindowActiveRef.current = true;
+    setOrbState("listening");
+
+    // Auto-start listening to capture user voice
+    startListening();
+
+    // Set timer for the window — if user doesn't speak, stop and return to idle
+    proactiveWindowTimerRef.current = setTimeout(() => {
+      proactiveWindowTimerRef.current = null;
+
+      if (proactiveWindowActiveRef.current) {
+        proactiveWindowActiveRef.current = false;
+        stopListening();
+      }
+    }, PROACTIVE_LISTEN_WINDOW_MS);
+  }
+
+  // Smart approval: summarize complex task, auto-listen for 5s for voice approval
+  function startSmartApproval(task: {
+    taskId: number | string;
+    title: string;
+    steps: string[];
+    summary: string;
+    onConfirm: () => void;
+    onCancel: () => void;
+  }): void {
+    if (smartApprovalActiveRef.current) return;
+    if (orbState !== "idle" && orbState !== "listening") return;
+
+    smartApprovalActiveRef.current = true;
+    setSmartApproval(task);
+    setOrbState("listening");
+
+    // Auto-start listening to capture user's approval/denial
+    startListening();
+
+    // 5-second auto-listen window — if no response, default to deny
+    smartApprovalTimerRef.current = setTimeout(() => {
+      smartApprovalTimerRef.current = null;
+      if (smartApprovalActiveRef.current) {
+        smartApprovalActiveRef.current = false;
+        stopListening();
+      }
+    }, 5000);
+  }
+
+  function dismissSmartApproval(): void {
+    if (smartApprovalTimerRef.current) {
+      clearTimeout(smartApprovalTimerRef.current);
+      smartApprovalTimerRef.current = null;
+    }
+    smartApprovalActiveRef.current = false;
+    setSmartApproval(null);
+  }
 
   const playNextAudioChunk = async () => {
     if (!audioContextRef.current || audioQueueRef.current.length === 0) {
@@ -189,8 +324,13 @@ export function useFridaySocket(): UseFridaySocketReturn {
           audioTones.playCompletionChime();
           hasEndedRef.current = false;
 
+          // Phase 3: Proactive listening window after proactive notification finishes
+          if (lastMessageSourceRef.current === "proactive") {
+            lastMessageSourceRef.current = null;
+            startProactiveListeningWindow();
+          }
           // Continuous Conversation Loop
-          if (isContinuousModeRef.current) {
+          else if (isContinuousModeRef.current) {
             setTimeout(() => {
               startListening();
             }, 600);
@@ -273,8 +413,11 @@ export function useFridaySocket(): UseFridaySocketReturn {
               },
             ]);
           }
-        } else if (msg.type === "token") {
-          currentReplyRef.current += msg.text;
+} else if (msg.type === "token") {
+           if (msg.source === "proactive") {
+             lastMessageSourceRef.current = "proactive";
+           }
+           currentReplyRef.current += msg.text;
           setMessages((prev) => {
             const last = prev[prev.length - 1];
             if (last && last.sender === "friday") {
@@ -300,33 +443,57 @@ export function useFridaySocket(): UseFridaySocketReturn {
               playNextAudioChunk();
             }
           }
-        } else if (msg.type === "task_created") {
-          if (taskTimerRef.current) clearInterval(taskTimerRef.current);
-          const taskPayload = msg.task || msg;
-          const initialSteps: TaskStep[] = msg.checklist || taskPayload.checklist || [
-            { step_id: 1, title: "Analyze Requirements", status: "completed" },
-            { step_id: 2, title: "Perform Background Execution", status: "in_progress" },
-            { step_id: 3, title: "Synthesize Results", status: "pending" },
-          ];
-          setActiveTask({
-            taskId: msg.task_id || taskPayload.task_id || taskPayload.id || Date.now(),
-            title: msg.title || taskPayload.title || "Background Task",
-            steps: initialSteps,
-            elapsedSeconds: 0,
-            isOverrun: false,
-          });
+} else if (msg.type === "task_created") {
+           if (taskTimerRef.current) clearInterval(taskTimerRef.current);
+           const taskPayload = msg.task || msg;
+           const initialSteps: TaskStep[] = msg.checklist || taskPayload.checklist || [
+             { step_id: 1, title: "Analyze Requirements", status: "completed" },
+             { step_id: 2, title: "Perform Background Execution", status: "in_progress" },
+             { step_id: 3, title: "Synthesize Results", status: "pending" },
+           ];
+           const taskId = msg.task_id || taskPayload.task_id || taskPayload.id || Date.now();
+           const taskTitle = msg.title || taskPayload.title || "Background Task";
+           const stepTitles = initialSteps.map((s) => s.title);
+           const isPlanTask = initialSteps.length > 1;
 
-          taskTimerRef.current = setInterval(() => {
-            setActiveTask((prev) => {
-              if (!prev) return null;
-              const nextSec = prev.elapsedSeconds + 1;
-              return {
-                ...prev,
-                elapsedSeconds: nextSec,
-                isOverrun: nextSec >= 10,
-              };
-            });
-          }, 1000);
+           setActiveTask({
+             taskId,
+             title: taskTitle,
+             steps: initialSteps,
+             elapsedSeconds: 0,
+             isOverrun: false,
+           });
+
+           // Smart approval for complex multi-step plan tasks
+           if (isPlanTask) {
+             startSmartApproval({
+               taskId,
+               title: taskTitle,
+               steps: stepTitles,
+               summary: `I can break this into ${stepTitles.length} steps: ${stepTitles.join(", ")}. Approve to proceed?`,
+               onConfirm: () => {
+                 ws.send(JSON.stringify({ type: "checkpoint_response", action: "confirm", task_id: taskId }));
+                 setOrbState("processing");
+               },
+               onCancel: () => {
+                 ws.send(JSON.stringify({ type: "checkpoint_response", action: "cancel", task_id: taskId }));
+                 setActiveTask(null);
+                 setOrbState("idle");
+               },
+             });
+           }
+
+           taskTimerRef.current = setInterval(() => {
+             setActiveTask((prev) => {
+               if (!prev) return null;
+               const nextSec = prev.elapsedSeconds + 1;
+               return {
+                 ...prev,
+                 elapsedSeconds: nextSec,
+                 isOverrun: nextSec >= 10,
+               };
+             });
+           }, 1000);
         } else if (msg.type === "task_status") {
           if (msg.checklist) {
             setActiveTask((prev) => (prev ? { ...prev, steps: msg.checklist } : null));
@@ -364,7 +531,9 @@ export function useFridaySocket(): UseFridaySocketReturn {
             headline: msg.headline || msg.text || "Background Update",
             topic: msg.topic || msg.headline,
           });
-        } else if (msg.type === "error") {
+        } else if (msg.type === "latency_summary") {
+           console.log("[Friday Latency]", msg);
+         } else if (msg.type === "error") {
           setOrbState("idle");
           setMessages((prev) => [
             ...prev,
@@ -386,12 +555,36 @@ export function useFridaySocket(): UseFridaySocketReturn {
       ws.close();
       if (animationFrameRef.current) cancelAnimationFrame(animationFrameRef.current);
       if (audioContextRef.current) audioContextRef.current.close();
+      if (proactiveWindowTimerRef.current) clearTimeout(proactiveWindowTimerRef.current);
     };
   }, []);
 
   const sendTurn = useCallback(
     (prompt: string) => {
       if (!prompt.trim()) return;
+
+// Clear proactive window timer if active
+    if (proactiveWindowTimerRef.current) {
+      clearTimeout(proactiveWindowTimerRef.current);
+      proactiveWindowTimerRef.current = null;
+    }
+    proactiveWindowActiveRef.current = false;
+
+    // Dismiss smart approval if active
+    if (smartApprovalTimerRef.current) {
+      clearTimeout(smartApprovalTimerRef.current);
+      smartApprovalTimerRef.current = null;
+    }
+    smartApprovalActiveRef.current = false;
+    setSmartApproval(null);
+
+      // Dismiss smart approval if active
+      if (smartApprovalTimerRef.current) {
+        clearTimeout(smartApprovalTimerRef.current);
+        smartApprovalTimerRef.current = null;
+      }
+      smartApprovalActiveRef.current = false;
+      setSmartApproval(null);
 
       // Unlock context & interrupt any active audio
       initAudio(); 
@@ -576,11 +769,51 @@ export function useFridaySocket(): UseFridaySocketReturn {
   }, [stopAudio]);
 
   const stopListening = useCallback(() => {
+    // Clear proactive window timer if active
+    if (proactiveWindowTimerRef.current) {
+      clearTimeout(proactiveWindowTimerRef.current);
+      proactiveWindowTimerRef.current = null;
+    }
+    proactiveWindowActiveRef.current = false;
+
     if (isTransitioningRef.current) return;
     isTransitioningRef.current = true;
     setTimeout(() => { isTransitioningRef.current = false; }, 350);
 
     audioTones.playPttRelease();
+
+    // Smart approval: check for approval/denial keywords
+    const checkApprovalKeywords = (text: string): boolean => {
+      if (!smartApprovalActiveRef.current) return false;
+      const lower = text.toLowerCase().trim();
+      const approvalWords = ["yes", "confirm", "go ahead", "do it", "approved", "approve", "proceed", "okay", "ok", "sure", "yeah", "yep", "true"];
+      const denialWords = ["no", "cancel", "stop", "reject", "deny", "don't", "never", "wrong", "abort"];
+      if (denialWords.some((w) => lower.includes(w))) {
+        smartApprovalActiveRef.current = false;
+        if (smartApprovalTimerRef.current) {
+          clearTimeout(smartApprovalTimerRef.current);
+          smartApprovalTimerRef.current = null;
+        }
+        const onCancel = smartApproval?.onCancel;
+        if (onCancel) onCancel();
+        setSmartApproval(null);
+        setOrbState("idle");
+        return true;
+      }
+      if (approvalWords.some((w) => lower.includes(w))) {
+        smartApprovalActiveRef.current = false;
+        if (smartApprovalTimerRef.current) {
+          clearTimeout(smartApprovalTimerRef.current);
+          smartApprovalTimerRef.current = null;
+        }
+        const onConfirm = smartApproval?.onConfirm;
+        if (onConfirm) onConfirm();
+        setSmartApproval(null);
+        setOrbState("processing");
+        return true;
+      }
+      return false;
+    };
 
     // 1. If Web Speech API recognition was active (Desktop)
     if (recognitionRef.current) {
@@ -591,6 +824,7 @@ export function useFridaySocket(): UseFridaySocketReturn {
 
       const finalText = liveTranscriptRef.current || liveTranscript;
       if (finalText.trim()) {
+        if (checkApprovalKeywords(finalText)) return;
         sendTurn(finalText.trim());
       } else {
         setOrbState("idle");
@@ -639,11 +873,12 @@ export function useFridaySocket(): UseFridaySocketReturn {
           const data = await response.json();
           const transcribedText = (data.text || "").trim();
 
-          if (transcribedText) {
-            setLiveTranscript(transcribedText);
-            liveTranscriptRef.current = transcribedText;
-            sendTurn(transcribedText);
-          } else {
+if (transcribedText) {
+             if (checkApprovalKeywords(transcribedText)) return;
+             setLiveTranscript(transcribedText);
+             liveTranscriptRef.current = transcribedText;
+             sendTurn(transcribedText);
+           } else {
             setOrbState("idle");
           }
         } catch (err) {
@@ -668,27 +903,33 @@ export function useFridaySocket(): UseFridaySocketReturn {
     if (isTransitioningRef.current) return;
     if (orbState === "listening") {
       stopListening();
+    } else if (orbState === "processing" || orbState === "talking") {
+      // Cancel the in-flight stream instead of switching to listening
+      cancelStream();
     } else {
       startListening();
     }
-  }, [orbState, startListening, stopListening]);
+  }, [orbState, startListening, stopListening, cancelStream]);
 
-  return {
-    orbState,
-    setOrbState,
-    isConnected,
-    messages,
-    activeTask,
-    checkpointInfo,
-    sendTurn,
-    audioLevel,
-    liveTranscript,
-    startListening,
-    stopListening,
-    toggleListening,
-    isContinuousMode,
-    toggleContinuousMode,
-    proactiveBriefing,
-    dismissBriefing,
-  };
+return {
+     orbState,
+     setOrbState,
+     isConnected,
+     messages,
+     activeTask,
+     checkpointInfo,
+     smartApproval,
+     sendTurn,
+     cancelStream,
+     dismissSmartApproval,
+     audioLevel,
+     liveTranscript,
+     startListening,
+     stopListening,
+     toggleListening,
+     isContinuousMode,
+     toggleContinuousMode,
+     proactiveBriefing,
+     dismissBriefing,
+   };
 }

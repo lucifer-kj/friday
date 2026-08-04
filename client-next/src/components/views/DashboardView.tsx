@@ -3,33 +3,44 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Mic, ArrowRight, HardDrive, Cpu, Square, Pause, Repeat } from "lucide-react";
 import { OrbVisualizer, OrbState } from "@/components/OrbVisualizer";
-import ApprovalGateWidget from "@/components/ApprovalGateWidget";
+import { LumaSpin } from "@/components/ui/luma-spin";
 import ProactiveBriefingBanner from "@/components/ProactiveBriefingBanner";
+import type { CheckpointInfo } from "@/components/CheckpointToast";
 
 export interface DashboardViewProps {
-  orbState?: OrbState;
-  audioLevel?: number;
-  checkpointInfo?: { actionType: string; description: string; taskId?: number | string; onConfirm: () => void; onCancel: () => void } | null;
-  onOrbClick?: () => void;
-  transcript?: string;
-  liveTranscript?: string;
-  messages?: Array<{ id: string; sender: "user" | "friday"; text: string; timestamp: string }>;
-  onSendMessage?: (text: string) => void;
-  onOptimizeResources?: () => void;
-  memoryUsage?: number;
-  cpuLoad?: number;
-  latencyMs?: number;
-  neuralReasonState?: string;
-  centTemp?: number;
-  isMicActive?: boolean;
-  onToggleMic?: () => void;
-  activeTask?: any;
-  isConnected?: boolean;
-  isContinuousMode?: boolean;
-  onToggleContinuousMode?: () => void;
-  proactiveBriefing?: { id: string; headline: string; topic?: string } | null;
-  onDismissBriefing?: () => void;
-}
+   orbState?: OrbState;
+   audioLevel?: number;
+   checkpointInfo?: CheckpointInfo | null;
+   smartApproval?: {
+     taskId: number | string;
+     title: string;
+     steps: string[];
+     summary: string;
+     onConfirm: () => void;
+     onCancel: () => void;
+   } | null;
+   onOrbClick?: () => void;
+   onCancelStream?: () => void;
+   onDismissSmartApproval?: () => void;
+   transcript?: string;
+   liveTranscript?: string;
+   messages?: Array<{ id: string; sender: "user" | "friday"; text: string; timestamp: string }>;
+   onSendMessage?: (text: string) => void;
+   onOptimizeResources?: () => void;
+   memoryUsage?: number;
+   cpuLoad?: number;
+   latencyMs?: number;
+   neuralReasonState?: string;
+   centTemp?: number;
+   isMicActive?: boolean;
+   onToggleMic?: () => void;
+   activeTask?: any;
+   isConnected?: boolean;
+   isContinuousMode?: boolean;
+   onToggleContinuousMode?: () => void;
+   proactiveBriefing?: { id: string; headline: string; topic?: string } | null;
+   onDismissBriefing?: () => void;
+ }
 
 interface IconOnlyProgressRingProps {
   value: number;
@@ -75,34 +86,57 @@ function IconOnlyProgressRing({ value, icon: Icon, color }: IconOnlyProgressRing
 }
 
 export function DashboardView({
-  orbState = "idle",
-  audioLevel = 0,
-  checkpointInfo = null,
-  onOrbClick,
-  transcript,
-  liveTranscript,
-  messages = [],
-  onSendMessage,
-  onOptimizeResources,
-  memoryUsage = 28,
-  cpuLoad = 14,
-  latencyMs = 14,
-  neuralReasonState = "ACTIVE",
-  centTemp = 32,
-  isMicActive = false,
-  onToggleMic,
-  activeTask,
-  isConnected = true,
-  isContinuousMode = false,
-  onToggleContinuousMode,
-  proactiveBriefing = null,
-  onDismissBriefing,
-}: DashboardViewProps) {
+   orbState = "idle",
+   audioLevel = 0,
+   checkpointInfo = null,
+   smartApproval = null,
+   onOrbClick,
+   onCancelStream,
+   onDismissSmartApproval,
+   transcript,
+   liveTranscript,
+   messages = [],
+   onSendMessage,
+   onOptimizeResources,
+   memoryUsage = 28,
+   cpuLoad = 14,
+   latencyMs = 14,
+   neuralReasonState = "ACTIVE",
+   centTemp = 32,
+   isMicActive = false,
+   onToggleMic,
+   activeTask,
+   isConnected = true,
+   isContinuousMode = false,
+   onToggleContinuousMode,
+   proactiveBriefing = null,
+   onDismissBriefing,
+ }: DashboardViewProps) {
   const [inputValue, setInputValue] = useState("");
   const [statusText, setStatusText] = useState("IDLE");
   const [hasInteracted, setHasInteracted] = useState(false);
+  const [thinkingText, setThinkingText] = useState("Thinking...");
   const spacePressed = useRef(false);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+
+  const thinkingOptions = [
+    "Thinking...",
+    "Searching the web...",
+    "Strategizing a plan...",
+    "Analyzing...",
+    "Working on it...",
+  ];
+
+  useEffect(() => {
+    if (orbState !== "processing") return;
+    let idx = 0;
+    setThinkingText(thinkingOptions[0]);
+    const interval = setInterval(() => {
+      idx = (idx + 1) % thinkingOptions.length;
+      setThinkingText(thinkingOptions[idx]);
+    }, 2500);
+    return () => clearInterval(interval);
+  }, [orbState]);
 
   // Incremental word-by-word reveal states
   const [displayedText, setDisplayedText] = useState("");
@@ -276,12 +310,11 @@ export function DashboardView({
                 : "w-32 sm:w-40 h-32 sm:h-40"
             }`}
           />
-          <OrbVisualizer
-            state={orbState}
-            audioLevel={audioLevel}
-            checkpointInfo={checkpointInfo}
-            onOrbClick={triggerOrbAction}
-          />
+<OrbVisualizer
+             state={orbState}
+             audioLevel={audioLevel}
+             onOrbClick={triggerOrbAction}
+           />
         </div>
 
         {/* Status Indicator */}
@@ -314,10 +347,11 @@ export function DashboardView({
             {/* Main Streaming Transcription area */}
             <div className="min-h-[48px] flex items-center justify-center w-full min-h-0">
               {orbState === "processing" ? (
-                <div className="flex items-center gap-2 py-3 px-4 bg-white/5 border border-white/5 backdrop-blur-md rounded-full">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "0ms" }} />
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "150ms" }} />
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce" style={{ animationDelay: "300ms" }} />
+                <div className="flex flex-col items-center gap-3 py-3">
+                  <LumaSpin size={65} />
+                  <span className="text-sm font-serif font-light text-[#a8c8e8] tracking-wide">
+                    {thinkingText}
+                  </span>
                 </div>
               ) : orbState === "listening" ? (
                 <p className="text-lg sm:text-xl font-serif font-light text-[#a8c8e8] leading-relaxed text-balance">
@@ -361,9 +395,6 @@ export function DashboardView({
 
       {/* Interactive Approval Gate & Proactive Briefing Overlay */}
       <div className="relative z-50 max-w-xl w-full mx-auto px-6 mb-2 space-y-2 shrink-0">
-        {checkpointInfo && (
-          <ApprovalGateWidget checkpointInfo={checkpointInfo} />
-        )}
         {proactiveBriefing && (
           <ProactiveBriefingBanner
             briefing={proactiveBriefing}
@@ -373,8 +404,53 @@ export function DashboardView({
             }}
             onDismiss={() => onDismissBriefing && onDismissBriefing()}
           />
-        )}
-      </div>
+)}
+
+         {/* Smart Approval Banner for complex multi-step tasks */}
+         {smartApproval && (
+           <div className="w-full max-w-xl mx-auto p-4 bg-zinc-900/90 border border-cyan-500/30 rounded-2xl shadow-xl backdrop-blur-xl animate-in fade-in slide-in-from-top-3 duration-300 space-y-3">
+             <div className="flex items-center gap-3">
+               <LumaSpin size={40} />
+               <div className="min-w-0">
+                 <div className="text-[10px] font-mono tracking-widest text-cyan-400 uppercase font-semibold">
+                   Approval Required
+                 </div>
+                 <p className="text-xs text-white font-medium truncate mt-0.5">
+                   {smartApproval.title}
+                 </p>
+               </div>
+             </div>
+             <p className="text-[11px] text-zinc-400 leading-relaxed font-sans px-1">
+               {smartApproval.summary}
+             </p>
+             <div className="flex items-center justify-between">
+               <span className="text-[10px] font-mono text-zinc-500 animate-pulse">
+                 Listening for approval...
+               </span>
+               <div className="flex gap-2">
+                 <button
+                   onClick={() => {
+                     if (smartApproval.onCancel) smartApproval.onCancel();
+                     if (onDismissSmartApproval) onDismissSmartApproval();
+                   }}
+                   className="px-3 py-1.5 bg-white/5 hover:bg-red-500/20 hover:text-red-400 border border-white/10 hover:border-red-500/40 text-zinc-300 text-[10px] font-semibold uppercase tracking-wider rounded-full transition-all"
+                 >
+                   Deny
+                 </button>
+                 <button
+                   onClick={() => {
+                     if (smartApproval.onConfirm) smartApproval.onConfirm();
+                     if (onDismissSmartApproval) onDismissSmartApproval();
+                   }}
+                   className="px-3 py-1.5 bg-white text-zinc-950 hover:bg-zinc-200 text-[10px] font-semibold uppercase tracking-wider rounded-full transition-all"
+                 >
+                   Approve
+                 </button>
+               </div>
+             </div>
+           </div>
+         )}
+       </div>
 
       {/* ═══ BOTTOM: Sleek Capsule Command Bar (Dark glassmorphism style) ═══ */}
       <div className="relative z-40 max-w-xl w-full mx-auto shrink-0 px-6 pb-6 pt-2">
@@ -418,12 +494,21 @@ export function DashboardView({
               <Mic className="w-4 h-4" />
             </button>
 
-            {orbState === "processing" || orbState === "talking" || orbState === "listening" ? (
+            {orbState === "processing" || orbState === "talking" ? (
+              <button
+                type="button"
+                onClick={onCancelStream}
+                className="w-9 h-9 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center transition-all shadow-md active:scale-95 animate-pulse"
+                title="Cancel Streaming"
+              >
+                <Square className="w-3.5 h-3.5 fill-current" />
+              </button>
+            ) : orbState === "listening" ? (
               <button
                 type="button"
                 onClick={triggerOrbAction}
-                className="w-9 h-9 rounded-full bg-red-500 hover:bg-red-600 text-white flex items-center justify-center transition-all shadow-md active:scale-95 animate-pulse"
-                title="Cancel Streaming / Pause Audio"
+                className="w-9 h-9 rounded-full bg-red-500/20 text-red-400 border border-red-500/50 animate-pulse flex items-center justify-center transition-all"
+                title="Stop Listening"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
               </button>

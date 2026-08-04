@@ -130,6 +130,37 @@ def init_db():
         pass
 
     cursor.execute("""
+        CREATE TABLE IF NOT EXISTS pending_alerts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            alert_type TEXT NOT NULL DEFAULT 'task_reminder',
+            message TEXT NOT NULL,
+            due_at TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            delivered_at TEXT,
+            status TEXT NOT NULL DEFAULT 'pending',
+            source_id INTEGER,
+            source_type TEXT DEFAULT 'task',
+            priority INT DEFAULT 1,
+            proactive INT DEFAULT 0
+        );
+    """)
+
+    # Migration for proactive column if upgrading existing DB
+    try:
+        cursor.execute("ALTER TABLE pending_alerts ADD COLUMN proactive INT DEFAULT 0;")
+    except Exception:
+        pass
+
+    # Index for fast pending alert lookup
+    try:
+        cursor.execute("""
+            CREATE INDEX IF NOT EXISTS idx_pending_alerts_status_due_at 
+            ON pending_alerts(status, due_at, priority DESC)
+        """)
+    except Exception:
+        pass
+
+    cursor.execute("""
         CREATE TABLE IF NOT EXISTS archived_conversations (
             id INTEGER PRIMARY KEY,
             timestamp DATETIME,
@@ -739,6 +770,20 @@ def add_task(title: str, description: str = None, priority: int = 1, due_date: s
         VALUES (?, ?, ?, ?, 'pending', ?, ?)
     """, (now, now, title, description, priority, due_date))
     task_id = cursor.lastrowid
+
+    # Auto-create pending alert if due_date is set and in the future
+    if due_date:
+        try:
+            due_dt = datetime.fromisoformat(due_date)
+            if due_dt > datetime.now(timezone.utc):
+                alert_message = f"Task '{title}' is due on {due_dt.strftime('%A, %B %d at %I:%M %p')}"
+                cursor.execute("""
+                    INSERT INTO pending_alerts (alert_type, message, due_at, created_at, source_id, source_type, priority, status, proactive)
+                    VALUES (?, ?, ?, ?, ?, 'task', ?, 'pending', 1)
+                """, ('task_reminder', alert_message, due_date, now, task_id, priority))
+        except Exception:
+            pass
+
     conn.commit()
     conn.close()
     return task_id
@@ -1032,6 +1077,68 @@ def cancel_task(task_id: int):
     """, (now, task_id))
     conn.commit()
     conn.close()
+
+
+def get_pending_alerts(limit: int = 2, proactive_only: bool = False) -> list[dict]:
+    """
+    Returns pending alerts that are due now or overdue.
+    Ordered by priority DESC, then due_at ASC (most urgent first).
+    If proactive_only=True, only returns alerts with proactive=1.
+    """
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now = datetime.now(timezone.utc).isoformat()
+    try:
+        if proactive_only:
+            cursor.execute("""
+                SELECT id, alert_type, message, due_at, source_id, source_type, priority
+                FROM pending_alerts
+                WHERE status = 'pending' AND due_at <= ? AND proactive = 1
+                ORDER BY priority DESC, due_at ASC
+                LIMIT ?
+            """, (now, limit))
+        else:
+            cursor.execute("""
+                SELECT id, alert_type, message, due_at, source_id, source_type, priority
+                FROM pending_alerts
+                WHERE status = 'pending' AND due_at <= ?
+                ORDER BY priority DESC, due_at ASC
+                LIMIT ?
+            """, (now, limit))
+        rows = cursor.fetchall()
+    except Exception:
+        rows = []
+    conn.close()
+    return [dict(r) for r in rows]
+
+
+def mark_alert_delivered(alert_id: int) -> None:
+    """Marks an alert as delivered with the current timestamp."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now = datetime.now(timezone.utc).isoformat()
+    cursor.execute("""
+        UPDATE pending_alerts 
+        SET status = 'delivered', delivered_at = ? 
+        WHERE id = ? AND status = 'pending'
+    """, (now, alert_id))
+    conn.commit()
+    conn.close()
+
+
+def create_pending_alert(alert_type: str, message: str, due_at: str, source_id: int | None = None, source_type: str = 'task', priority: int = 1, proactive: int = 0) -> int:
+    """Creates a new pending alert row. Returns the alert ID."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+    now = datetime.now(timezone.utc).isoformat()
+    cursor.execute("""
+        INSERT INTO pending_alerts (alert_type, message, due_at, created_at, source_id, source_type, priority, status, proactive)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?)
+    """, (alert_type, message, due_at, now, source_id, source_type, priority, proactive))
+    alert_id = cursor.lastrowid
+    conn.commit()
+    conn.close()
+    return alert_id
 
 
 def delete_task(task_id: int) -> bool:

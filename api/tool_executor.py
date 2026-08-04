@@ -5,6 +5,7 @@ import asyncio
 import json
 import logging
 from typing import Dict, Any
+from functools import lru_cache
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import memory
@@ -12,17 +13,43 @@ import tool_registry
 
 logger = logging.getLogger(__name__)
 
+# Cache for tool schemas to avoid repeated lookups
+_tool_schema_cache: Dict[str, Dict[str, Any]] = {}
+_tool_handler_cache: Dict[str, Any] = {}
+
+def _get_cached_schema(tool_name: str) -> Dict[str, Any]:
+    """Get cached tool schema or fetch and cache it."""
+    if tool_name not in _tool_schema_cache:
+        reg = tool_registry.get_registry()
+        schema = reg.get_parameters(tool_name)
+        if schema:
+            _tool_schema_cache[tool_name] = schema
+    return _tool_schema_cache.get(tool_name, {})
+
+def _get_cached_handler(tool_name: str):
+    """Get cached tool handler or fetch and cache it."""
+    if tool_name not in _tool_handler_cache:
+        reg = tool_registry.get_registry()
+        handler = reg.get_handler(tool_name)
+        if handler:
+            _tool_handler_cache[tool_name] = handler
+    return _tool_handler_cache.get(tool_name)
+
 
 def validate_input_args(input_args: dict, schema: dict):
     if not isinstance(input_args, dict):
         raise ValueError("Input arguments must be a JSON object (dict)")
+
+    # Fast path: if no required fields, skip validation
+    required = schema.get("required", [])
+    if not required:
+        return
 
     try:
         import jsonschema
         jsonschema.validate(instance=input_args, schema=schema)
     except ImportError:
         # Fallback schema validation if jsonschema package is missing
-        required = schema.get("required", [])
         for req in required:
             if req not in input_args:
                 raise ValueError(f"Missing required argument: '{req}'")
@@ -32,33 +59,37 @@ def validate_input_args(input_args: dict, schema: dict):
         raise ValueError(f"Argument validation failed: {str(e)}")
 
 
+def _log_tool_call(tool_name: str, input_args: dict, result: dict, status: str, duration_ms: int, triggered_by: str):
+    """Centralized logging to avoid code duplication."""
+    try:
+        memory.log_tool_call(
+            tool_name=tool_name,
+            input_json=json.dumps(input_args),
+            output_json=json.dumps(result),
+            status=status,
+            duration_ms=duration_ms,
+            triggered_by=triggered_by
+        )
+    except Exception as e:
+        logger.error(f"Failed to log tool call: {e}")
+
+
 async def execute_tool(tool_name: str, input_args: dict, triggered_by: str = 'user') -> dict:
     """
     Executes registered tool with schema validation, 10.0s hard timeout enforcement,
     sandboxed execution for run_command, and audit logging to memory.db.
+    Uses cached handlers and schemas for performance.
     """
     start_time = time.time()
-    reg = tool_registry.get_registry()
-    tool_entry = reg.get_tool(tool_name)
-
-    if not tool_entry:
+    
+    # Fast path: get cached handler
+    handler = _get_cached_handler(tool_name)
+    if not handler:
         duration_ms = int((time.time() - start_time) * 1000)
         err_msg = f"Tool '{tool_name}' is not registered."
         output = {"error": err_msg}
         status = "error"
-
-        try:
-            memory.log_tool_call(
-                tool_name=tool_name,
-                input_json=json.dumps(input_args if isinstance(input_args, dict) else {}),
-                output_json=json.dumps(output),
-                status=status,
-                duration_ms=duration_ms,
-                triggered_by=triggered_by
-            )
-        except Exception as e:
-            logger.error(f"Failed to log tool call: {e}")
-
+        _log_tool_call(tool_name, input_args, output, status, duration_ms, triggered_by)
         return {
             "tool_name": tool_name,
             "status": status,
@@ -67,36 +98,25 @@ async def execute_tool(tool_name: str, input_args: dict, triggered_by: str = 'us
             "triggered_by": triggered_by
         }
 
-    # Validate input arguments against JSON schema
-    try:
-        validate_input_args(input_args, tool_entry["parameters"])
-    except ValueError as ve:
-        duration_ms = int((time.time() - start_time) * 1000)
-        output = {"error": str(ve)}
-        status = "error"
-
+    # Validate input arguments against cached schema
+    schema = _get_cached_schema(tool_name)
+    if schema:
         try:
-            memory.log_tool_call(
-                tool_name=tool_name,
-                input_json=json.dumps(input_args if isinstance(input_args, dict) else {}),
-                output_json=json.dumps(output),
-                status=status,
-                duration_ms=duration_ms,
-                triggered_by=triggered_by
-            )
-        except Exception as e:
-            logger.error(f"Failed to log tool call: {e}")
-
-        return {
-            "tool_name": tool_name,
-            "status": status,
-            "result": output,
-            "duration_ms": duration_ms,
-            "triggered_by": triggered_by
-        }
+            validate_input_args(input_args, schema)
+        except ValueError as ve:
+            duration_ms = int((time.time() - start_time) * 1000)
+            output = {"error": str(ve)}
+            status = "error"
+            _log_tool_call(tool_name, input_args, output, status, duration_ms, triggered_by)
+            return {
+                "tool_name": tool_name,
+                "status": status,
+                "result": output,
+                "duration_ms": duration_ms,
+                "triggered_by": triggered_by
+            }
 
     # Execute tool handler with hard timeout of 10.0 seconds
-    handler = tool_entry["handler"]
     status = "success"
     try:
         result = await asyncio.wait_for(handler(input_args), timeout=10.0)
@@ -124,17 +144,7 @@ async def execute_tool(tool_name: str, input_args: dict, triggered_by: str = 'us
     duration_ms = int((time.time() - start_time) * 1000)
 
     # Audit logging to tool_calls table in memory.db
-    try:
-        memory.log_tool_call(
-            tool_name=tool_name,
-            input_json=json.dumps(input_args),
-            output_json=json.dumps(result),
-            status=status,
-            duration_ms=duration_ms,
-            triggered_by=triggered_by
-        )
-    except Exception as e:
-        logger.error(f"Failed to log tool call to memory.db: {e}")
+    _log_tool_call(tool_name, input_args, result, status, duration_ms, triggered_by)
 
     return {
         "tool_name": tool_name,

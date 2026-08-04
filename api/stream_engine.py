@@ -7,7 +7,10 @@ import json
 import httpx
 import asyncio
 import logging
-from typing import AsyncGenerator, Dict, Any
+import datetime
+from typing import AsyncGenerator, Dict, Any, Optional
+from functools import lru_cache
+from io import StringIO
 
 import intent_router
 import groq_client
@@ -16,11 +19,31 @@ import identity_manager
 import checkpoint_rules
 import ack_layer
 import memory
+import tool_executor
+import skill_registry
 
 logger = logging.getLogger(__name__)
 
 # Maximum character budget allocated for recent conversation history injection
 MAX_HISTORY_CHAR_BUDGET = 800
+
+# Cache for external API results to avoid redundant calls
+_external_api_cache: Dict[str, tuple] = {}  # key -> (result, timestamp)
+_EXTERNAL_API_TTL = 300  # 5 minutes TTL
+
+def _get_cached_api_result(key: str) -> Optional[Any]:
+    """Get cached external API result if not expired."""
+    if key in _external_api_cache:
+        result, timestamp = _external_api_cache[key]
+        if time.time() - timestamp < _EXTERNAL_API_TTL:
+            return result
+        else:
+            del _external_api_cache[key]
+    return None
+
+def _set_cached_api_result(key: str, result: Any):
+    """Cache external API result with timestamp."""
+    _external_api_cache[key] = (result, time.time())
 
 
 def _get_formatted_recent_history(max_chars: int = MAX_HISTORY_CHAR_BUDGET) -> str:
@@ -28,6 +51,7 @@ def _get_formatted_recent_history(max_chars: int = MAX_HISTORY_CHAR_BUDGET) -> s
     Fetches recent conversation turns from memory.get_recent_conversations(),
     formats them as alternating User/Friday lines, and truncates whole turns from
     the OLDEST end until the combined history block fits within max_chars.
+    Uses StringIO for efficient string building.
     """
     try:
         raw_turns = memory.get_recent_conversations(limit=6)
@@ -37,27 +61,56 @@ def _get_formatted_recent_history(max_chars: int = MAX_HISTORY_CHAR_BUDGET) -> s
         # raw_turns is returned DESC (newest first). Reverse to chronological order (oldest first).
         chrono_turns = raw_turns[::-1]
 
-        formatted_lines = []
+        lines = []
+        total_chars = 0
+        
+        # Build lines and track total characters
         for turn in chrono_turns:
             role_label = "User" if turn.get("role") == "user" else "Friday"
             content = (turn.get("content") or "").strip()
             if content:
-                formatted_lines.append(f"{role_label}: {content}")
+                line = f"{role_label}: {content}"
+                lines.append(line)
+                total_chars += len(line) + 1  # +1 for newline
 
-        if not formatted_lines:
+        if not lines:
             return ""
 
-        # Truncate whole turns from the OLDEST end until total chars <= max_chars
-        while formatted_lines and len("\n".join(formatted_lines)) > max_chars:
-            formatted_lines.pop(0)
+        # Truncate from oldest (beginning) until within budget
+        while lines and total_chars > max_chars:
+            removed = lines.pop(0)
+            total_chars -= len(removed) + 1
 
-        if not formatted_lines:
+        if not lines:
             return ""
 
-        return "[RECENT CONVERSATION HISTORY]\n" + "\n".join(formatted_lines)
+        # Use StringIO for efficient concatenation
+        buf = StringIO()
+        buf.write("[RECENT CONVERSATION HISTORY]\n")
+        buf.write("\n".join(lines))
+        return buf.getvalue()
     except Exception as e:
         logger.warning(f"[History Injection] Failed to fetch recent conversations: {e}")
         return ""
+    
+async def _execute_tools_concurrently(tool_calls: list) -> list:
+    """
+    Execute multiple independent tool calls concurrently.
+    tool_calls: list of (tool_name, input_args, triggered_by) tuples
+    Returns list of results in same order.
+    """
+    if not tool_calls:
+        return []
+    
+    async def execute_single(tool_name: str, input_args: dict, triggered_by: str):
+        try:
+            return await tool_executor.execute_tool(tool_name, input_args, triggered_by=triggered_by)
+        except Exception as e:
+            logger.error(f"Concurrent tool execution failed for {tool_name}: {e}")
+            return {"tool_name": tool_name, "status": "error", "result": {"error": str(e)}}
+    
+    tasks = [execute_single(name, args, triggered) for name, args, triggered in tool_calls]
+    return await asyncio.gather(*tasks, return_exceptions=False)
 
 HOME = os.path.expanduser("~")
 PIPER_MODEL = os.path.join(HOME, "piper_tts", "en_GB-jenny_dioco-medium.onnx")
@@ -200,6 +253,18 @@ async def stream_pipeline(
             yield {"type": "audio", "content": pcm}
         return
 
+    # Early exit for very simple queries (greetings, basic questions)
+    simple_patterns = {"hello", "hi", "hey", "thanks", "thank you", "ok", "okay", "yes", "no", "sure"}
+    prompt_lower = prompt_text.strip().lower()
+    if prompt_lower in simple_patterns:
+        yield {"type": "token", "content": "Hello! How can I help you?"}
+        return
+
+    # Early exit for very short non-question queries
+    if len(prompt_text.strip()) <= 2:
+        yield {"type": "token", "content": "Got it. How can I help?"}
+        return
+
     # Classify execution mode (single_shot vs. plan_mode)
     exec_classification = intent_router.classify_execution_mode(prompt_text)
     logger.info(
@@ -207,10 +272,6 @@ async def stream_pipeline(
         f"reason='{exec_classification['reason']}' | estimated_steps={exec_classification['estimated_steps']} | "
         f"is_irreversible={exec_classification['is_irreversible']}"
     )
-
-    import datetime
-    import tool_executor
-    import skill_registry
 
     # Build the full system prompt with System Clock Header, Entity State Header, JIT Skills & memory context
     now_str = datetime.datetime.now().strftime("%A, %B %d, %Y at %I:%M %p")
@@ -229,49 +290,111 @@ async def stream_pipeline(
 
     history_header = _get_formatted_recent_history(MAX_HISTORY_CHAR_BUDGET)
 
-    sys_prompt = f"{SYSTEM_PROMPT}\n\n{time_header}\n\n{entity_header}"
+    # Use StringIO for efficient string building
+    sys_prompt_buf = StringIO()
+    sys_prompt_buf.write(SYSTEM_PROMPT)
+    sys_prompt_buf.write("\n\n")
+    sys_prompt_buf.write(time_header)
+    sys_prompt_buf.write("\n\n")
+    sys_prompt_buf.write(entity_header)
+    
     if history_header:
-        sys_prompt += f"\n\n{history_header}"
+        sys_prompt_buf.write("\n\n")
+        sys_prompt_buf.write(history_header)
     if jit_header:
-        sys_prompt += f"\n\n{jit_header}"
+        sys_prompt_buf.write("\n\n")
+        sys_prompt_buf.write(jit_header)
     if task_notify_header:
-        sys_prompt += f"\n\n{task_notify_header}"
+        sys_prompt_buf.write("\n\n")
+        sys_prompt_buf.write(task_notify_header)
+
+    sys_prompt = sys_prompt_buf.getvalue()
+
+    # Check for pending alerts and inject into system prompt
+    try:
+        pending_alerts = memory.get_pending_alerts(limit=2)
+        if pending_alerts:
+            alert_lines = []
+            for alert in pending_alerts:
+                alert_lines.append(f"- {alert['message']}")
+            alert_instruction = (
+                "\n\n[PENDING ALERTS]\n"
+                "The following items are pending and should be mentioned naturally "
+                "in your response if relevant:\n"
+                + "\n".join(alert_lines)
+                + "\nCRITICAL INSTRUCTION: Briefly and naturally mention the most relevant "
+                "pending alert(s) in your response before addressing the user's actual "
+                "request. Keep it to one short sentence per alert, then continue normally. "
+                "Do not list them formally — weave them into the conversation naturally."
+            )
+            sys_prompt += alert_instruction
+    except Exception as e:
+        logger.warning(f"[Pending Alerts] Failed to check pending alerts: {e}")
 
     # Auto Tool Dispatcher based on intent classification
+    # Collect independent tool calls for concurrent execution
+    auto_tool_calls = []
+    datetime_result = None
+    system_status_result = None
+    web_search_results = None
+
+    # Check datetime need
     if intent_router.should_get_datetime(prompt_text):
         logger.info(f"[Auto Tool] Triggering datetime_provider for prompt: '{prompt_text}'")
         try:
             dt_res = await tool_executor.execute_tool("datetime_provider", {}, triggered_by="auto_datetime")
             if dt_res.get("status") == "success":
-                dt_info = dt_res.get("result", {})
-                sys_prompt += f"\n\n[DATETIME TOOL RESULT]\nFormatted: {dt_info.get('formatted')}\nDate: {dt_info.get('date')}\nTime: {dt_info.get('time')}\nDay: {dt_info.get('weekday')}\nISO: {dt_info.get('iso')}\nCRITICAL INSTRUCTION: State the exact current date/time from this tool result naturally."
+                datetime_result = dt_res.get("result", {})
         except Exception as e:
             logger.warning(f"[Auto Tool] datetime_provider failed: {e}")
 
-    elif intent_router.should_get_system_status(prompt_text):
+    # Check system status need
+    if intent_router.should_get_system_status(prompt_text):
         logger.info(f"[Auto Tool] Triggering system_status for prompt: '{prompt_text}'")
-        try:
-            status_res = await tool_executor.execute_tool("system_status", {}, triggered_by="auto_status")
-            if status_res.get("status") == "success":
-                sys_prompt += f"\n\n[SYSTEM STATUS TOOL RESULT]\n{json.dumps(status_res.get('result', {}))}\nCRITICAL INSTRUCTION: Summarize system status concisely."
-        except Exception as e:
-            logger.warning(f"[Auto Tool] system_status failed: {e}")
+        # Check cache first
+        cached_status = _get_cached_api_result("system_status")
+        if cached_status:
+            system_status_result = cached_status
+        else:
+            try:
+                status_res = await tool_executor.execute_tool("system_status", {}, triggered_by="auto_status")
+                if status_res.get("status") == "success":
+                    system_status_result = status_res.get("result", {})
+                    _set_cached_api_result("system_status", system_status_result)
+            except Exception as e:
+                logger.warning(f"[Auto Tool] system_status failed: {e}")
 
     # Auto Web Search for real-time queries
     if intent_router.should_web_search(prompt_text):
         logger.info(f"[Auto Web Search] Triggering web_search for prompt: '{prompt_text}'")
-        try:
-            search_res = await tool_executor.execute_tool("web_search", {"query": prompt_text}, triggered_by="auto_search")
-            if search_res.get("status") == "success" and search_res.get("result", {}).get("results"):
-                web_results = search_res["result"]["results"]
-                web_lines = []
-                for r in web_results:
-                    web_lines.append(f"- [{r.get('title')}] ({r.get('site_name')}): {r.get('snippet')} (URL: {r.get('url')})")
-                search_context = "[LIVE WEB SEARCH RESULTS]\n" + "\n".join(web_lines) + "\n\nCRITICAL INSTRUCTION: Synthesize these web search results immediately into your answer. Do NOT tell the user you will search for it, you already have the results. Answer directly."
-                sys_prompt += "\n\n" + search_context
-                logger.info(f"[Auto Web Search] Injected {len(web_results)} live search snippets into prompt context.")
-        except Exception as e:
-            logger.warning(f"[Auto Web Search] Failed to execute web_search: {e}")
+        # Check cache first
+        cache_key = f"web_search:{hash(prompt_text)}"
+        cached_search = _get_cached_api_result(cache_key)
+        if cached_search:
+            web_search_results = cached_search
+        else:
+            try:
+                search_res = await tool_executor.execute_tool("web_search", {"query": prompt_text}, triggered_by="auto_search")
+                if search_res.get("status") == "success" and search_res.get("result", {}).get("results"):
+                    web_search_results = search_res["result"]["results"]
+                    _set_cached_api_result(cache_key, web_search_results)
+            except Exception as e:
+                logger.warning(f"[Auto Web Search] Failed to execute web_search: {e}")
+
+    # Build tool result sections
+    if datetime_result:
+        sys_prompt += f"\n\n[DATETIME TOOL RESULT]\nFormatted: {datetime_result.get('formatted')}\nDate: {datetime_result.get('date')}\nTime: {datetime_result.get('time')}\nDay: {datetime_result.get('weekday')}\nISO: {datetime_result.get('iso')}\nCRITICAL INSTRUCTION: State the exact current date/time from this tool result naturally."
+
+    if system_status_result:
+        sys_prompt += f"\n\n[SYSTEM STATUS TOOL RESULT]\n{json.dumps(system_status_result)}\nCRITICAL INSTRUCTION: Summarize system status concisely."
+
+    if web_search_results:
+        web_lines = []
+        for r in web_search_results:
+            web_lines.append(f"- [{r.get('title')}] ({r.get('site_name')}): {r.get('snippet')} (URL: {r.get('url')})")
+        search_context = "[LIVE WEB SEARCH RESULTS]\n" + "\n".join(web_lines) + "\n\nCRITICAL INSTRUCTION: Synthesize these web search results immediately into your answer. Do NOT tell the user you will search for it, you already have the results. Answer directly."
+        sys_prompt += "\n\n" + search_context
+        logger.info(f"[Auto Web Search] Injected {len(web_search_results)} live search snippets into prompt context.")
 
     # Auto Task / Reminder Dispatcher when task_management skill matches
     if "task_management" in jit_data.get("matched_skill_names", []):
@@ -376,6 +499,9 @@ async def stream_pipeline(
                         yield {"type": "audio", "content": pcm}
                     match = _CLAUSE_BOUNDARY.search(buffer)
 
+    except asyncio.CancelledError:
+        logger.info(f"[Stream Pipeline] Cancelled for prompt: '{prompt_text[:50]}...'")
+        return
     except Exception as e:
         logger.error(f"Pipeline failed: {e}")
         fallback = "I am ready. How can I help you?"
@@ -419,7 +545,8 @@ def generate_plan_steps(prompt: str) -> list[dict]:
 
 
 async def _execute_plan_step(task_id: int, step: dict, prompt: str) -> None:
-    """Run a single checklist step; irreversible steps fire n8n after human approval."""
+    """Run a single checklist step; irreversible steps fire n8n after human approval.
+    Includes progress checkpointing for long-running steps."""
     action_type = step.get("action_type", "read_only_internal")
     title_lower = (step.get("title") or "").lower()
     is_write = action_type == "external_irreversible" or "send" in title_lower or "execute" in title_lower
@@ -429,7 +556,13 @@ async def _execute_plan_step(task_id: int, step: dict, prompt: str) -> None:
         n8n_bridge.fire_n8n_webhook(n8n_bridge.format_plan_action_payload(task_id, step, prompt))
         logger.info(f"[Plan Step] Task #{task_id} step #{step.get('step_id')}: n8n webhook fired (approved write).")
     else:
-        await asyncio.sleep(1)
+        # Yield progress checkpoint for read-only steps
+        memory.update_task_checkpoint(task_id, json.dumps({
+            "step_id": step.get("step_id"),
+            "status": "in_progress",
+            "title": step.get("title"),
+            "phase": "processing"
+        }))
 
 
 async def monitor_long_task_followup(task_id: int, on_followup=None):
@@ -461,11 +594,13 @@ async def execute_plan_task_async(
     tier: str = None,
     on_followup=None,
     on_checkpoint=None,
+    on_progress=None,
     approved_checkpoint_step_id: int | None = None,
 ):
     """
     Executes steps asynchronously on server side, updating SQLite tasks.checklist_json after each step.
     Halts on external_irreversible steps until approved_checkpoint_step_id matches (human-in-the-loop).
+    Reports progress via on_progress callback after each completed step.
     """
     import memory
 
@@ -474,6 +609,7 @@ async def execute_plan_task_async(
     if tier == "long":
         followup_task = asyncio.create_task(monitor_long_task_followup(task_id, on_followup=on_followup))
 
+    total_steps = len(steps)
     try:
         checklist = [dict(s) for s in steps]
         for i, step in enumerate(checklist):
@@ -516,6 +652,21 @@ async def execute_plan_task_async(
 
             checklist[i]["status"] = "in_progress"
             memory.update_task_checklist(task_id, checklist, current_step_id=step_id, status="in_progress")
+
+            # Report progress
+            if on_progress:
+                progress = {
+                    "task_id": task_id,
+                    "step_id": step_id,
+                    "step_title": step.get("title"),
+                    "completed": i,
+                    "total": total_steps,
+                    "percent": round((i / total_steps) * 100, 1) if total_steps > 0 else 0,
+                }
+                if asyncio.iscoroutinefunction(on_progress):
+                    await on_progress(progress)
+                else:
+                    on_progress(progress)
 
             try:
                 await _execute_plan_step(task_id, step, prompt)

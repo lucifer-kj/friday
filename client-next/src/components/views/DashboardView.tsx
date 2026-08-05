@@ -3,7 +3,6 @@
 import React, { useState, useEffect, useRef } from "react";
 import { Mic, ArrowRight, HardDrive, Cpu, Square, Pause, Repeat } from "lucide-react";
 import { OrbVisualizer, OrbState } from "@/components/OrbVisualizer";
-import { LumaSpin } from "@/components/ui/luma-spin";
 import ProactiveBriefingBanner from "@/components/ProactiveBriefingBanner";
 import type { CheckpointInfo } from "@/components/CheckpointToast";
 
@@ -115,31 +114,12 @@ export function DashboardView({
   const [inputValue, setInputValue] = useState("");
   const [statusText, setStatusText] = useState("IDLE");
   const [hasInteracted, setHasInteracted] = useState(false);
-  const [thinkingText, setThinkingText] = useState("Thinking...");
   const spacePressed = useRef(false);
-  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
-
-  const thinkingOptions = [
-    "Thinking...",
-    "Searching the web...",
-    "Strategizing a plan...",
-    "Analyzing...",
-    "Working on it...",
-  ];
-
-  useEffect(() => {
-    if (orbState !== "processing") return;
-    let idx = 0;
-    setThinkingText(thinkingOptions[0]);
-    const interval = setInterval(() => {
-      idx = (idx + 1) % thinkingOptions.length;
-      setThinkingText(thinkingOptions[idx]);
-    }, 2500);
-    return () => clearInterval(interval);
-  }, [orbState]);
+const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   // Incremental word-by-word reveal states
   const [displayedText, setDisplayedText] = useState("");
+  const [thinkingText, setThinkingText] = useState("Thinking...");
   const targetTextRef = useRef("");
   const revealIntervalRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -160,6 +140,19 @@ export function DashboardView({
     else if (orbState === "processing") setStatusText("THINKING");
     else if (orbState === "talking") setStatusText("SPEAKING");
     else if (orbState === "awaiting_confirmation") setStatusText("AWAITING CONFIRMATION");
+  }, [orbState]);
+
+  // Cycle thinking text during processing
+  useEffect(() => {
+    if (orbState !== "processing") return;
+    const messages = ["Thinking...", "Searching the web...", "Analyzing...", "Processing..."];
+    let idx = 0;
+    setThinkingText(messages[0]);
+    const interval = setInterval(() => {
+      idx = (idx + 1) % messages.length;
+      setThinkingText(messages[idx]);
+    }, 2000);
+    return () => clearInterval(interval);
   }, [orbState]);
 
   const triggerOrbAction = () => {
@@ -346,16 +339,13 @@ export function DashboardView({
 
             {/* Main Streaming Transcription area */}
             <div className="min-h-[48px] flex items-center justify-center w-full min-h-0">
-              {orbState === "processing" ? (
-                <div className="flex flex-col items-center gap-3 py-3">
-                  <LumaSpin size={65} />
-                  <span className="text-sm font-serif font-light text-[#a8c8e8] tracking-wide">
-                    {thinkingText}
-                  </span>
-                </div>
-              ) : orbState === "listening" ? (
+              {orbState === "listening" ? (
                 <p className="text-lg sm:text-xl font-serif font-light text-[#a8c8e8] leading-relaxed text-balance">
                   {liveTranscript || "Listening... Speak now"}
+                </p>
+              ) : orbState === "processing" ? (
+                <p className="text-sm font-serif font-light text-[#a8c8e8] tracking-wide">
+                  {thinkingText}
                 </p>
               ) : displayedText ? (
                 isResponseLarge ? (
@@ -409,9 +399,8 @@ export function DashboardView({
          {/* Smart Approval Banner for complex multi-step tasks */}
          {smartApproval && (
            <div className="w-full max-w-xl mx-auto p-4 bg-zinc-900/90 border border-cyan-500/30 rounded-2xl shadow-xl backdrop-blur-xl animate-in fade-in slide-in-from-top-3 duration-300 space-y-3">
-             <div className="flex items-center gap-3">
-               <LumaSpin size={40} />
-               <div className="min-w-0">
+<div className="flex items-center gap-3">
+                <div className="min-w-0">
                  <div className="text-[10px] font-mono tracking-widest text-cyan-400 uppercase font-semibold">
                    Approval Required
                  </div>

@@ -10,7 +10,6 @@ import TasksView from "@/components/views/TasksView";
 import CronCalendarView from "@/components/views/CronCalendarView";
 import SettingsView from "@/components/views/SettingsView";
 import LogsView from "@/components/views/LogsView";
-import { CheckpointToast } from "@/components/CheckpointToast";
 
 export default function Home() {
 const {
@@ -140,9 +139,6 @@ const {
             </div>
           </div>
         )}
-
-        {/* Global Checkpoint Toast - renders above all views */}
-        <CheckpointToast checkpointInfo={checkpointInfo} />
       </main>
     </div>
   );

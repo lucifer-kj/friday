@@ -41,6 +41,11 @@ import tool_executor
 import scheduler
 import stt_client
 
+# Phase 1: Multi-agent pipeline imports
+from api.manager_agent import break_task_into_steps
+from api.synthesizer_agent import GeminiSynthesizer
+from api.synthesizer_triggers import should_use_gemini_synthesis
+
 # Configure logging
 logging.basicConfig(
     level=os.environ.get("LOG_LEVEL", "INFO").upper(),
@@ -534,12 +539,74 @@ async def chat(payload: ChatRequest):
     )
 
     if classification["mode"] == "plan_mode":
-        plan_ctx = turn_handler.build_plan_mode_context(prompt_text)
-        steps = plan_ctx["steps"]
-        eval_res = plan_ctx["eval_res"]
-        checkpoint_json_str = plan_ctx["checkpoint_json_str"]
-        tier = plan_ctx["tier"]
-        ack_phrase = plan_ctx["ack_phrase"]
+        # Phase 1: Multi-agent pipeline - Manager → Synthesizer (conditional) → Qwen
+        log_info(f"[Phase 1 Pipeline] Multi-step task detected, invoking Manager agent")
+        
+        # Step 1: Manager Agent (Groq via Agno) - breaks task into steps
+        manager_start = time.time()
+        manager_result = await break_task_into_steps(prompt_text, {
+            "classification": classification,
+            "prompt": prompt_text
+        })
+        manager_latency_ms = (time.time() - manager_start) * 1000
+        log_info(f"[Manager Agent] Completed in {manager_latency_ms:.1f}ms, steps: {len(manager_result.get('steps', []))}")
+
+        # Extract steps from Manager result
+        manager_steps = manager_result.get("steps", [])
+        
+        # Convert Manager steps to the format expected by turn_handler
+        # Manager steps have: step_number, title, description, estimated_complexity, dependencies, outcome
+        # turn_handler expects: step_id, title, status, action_type
+        steps = []
+        for i, step in enumerate(manager_steps):
+            step_dict = {
+                "step_id": step.get("step_number", i + 1),
+                "title": step.get("title", f"Step {i + 1}"),
+                "status": "pending",
+                "action_type": "read_only_internal",
+                "description": step.get("description", ""),
+                "complexity": step.get("estimated_complexity", "medium"),
+                "dependencies": step.get("dependencies", []),
+                "outcome": step.get("outcome", "")
+            }
+            steps.append(step_dict)
+
+        # Step 2: Conditional Synthesizer (Gemini) - check if triggered
+        synthesizer_start = time.time()
+        use_synthesizer = should_use_gemini_synthesis(prompt_text, classification)
+        if use_synthesizer:
+            log_info(f"[Synthesizer Trigger] Condition met, invoking Gemini Synthesizer")
+            try:
+                # Initialize Gemini Synthesizer (uses GEMINI_API_KEY from environment)
+                synthesizer = GeminiSynthesizer()
+                enhanced_result = await synthesizer.enhance_context({
+                    "steps": steps,
+                    "original_prompt": prompt_text
+                }, prompt_text)
+                
+                # Update steps with enhanced version if available
+                if "steps" in enhanced_result:
+                    steps = enhanced_result["steps"]
+                    log_info(f"[Synthesizer] Enhanced steps: {len(steps)}")
+            except Exception as e:
+                log_info(f"[Synthesizer Error] Failed, using Manager steps: {e}")
+        synthesizer_latency_ms = (time.time() - synthesizer_start) * 1000
+        log_info(f"[Synthesizer] Completed in {synthesizer_latency_ms:.1f}ms, triggered: {use_synthesizer}")
+
+        # Build plan context with enhanced steps
+        exec_class = intent_router.classify_execution_mode(prompt_text)
+        action_type = "external_irreversible" if exec_class.get("is_irreversible") else "read_only_internal"
+        eval_res = checkpoint_rules.evaluate_checkpoint_rules(prompt_text, action_type=action_type)
+        checkpoint_json_str = json.dumps(eval_res) if eval_res.get("requires_checkpoint") else None
+
+        # Determine tier for acknowledgment
+        has_web = intent_router.should_web_search(prompt_text)
+        is_bulk = "bulk" in prompt_text.lower() or "clients" in prompt_text.lower()
+        tier = ack_layer.estimate_duration_tier(
+            steps=steps, has_web_search=has_web, is_bulk=is_bulk, prompt=prompt_text
+        )
+        entity_name = ack_layer.extract_entity_name(prompt_text)
+        ack_phrase = ack_layer.select_ack(tier=tier, entity_name=entity_name)
         log_info(f"[Ack Layer] Plan-mode instant ack selected (tier={tier}): '{ack_phrase}'")
 
         task_info = memory.create_plan_task(title=prompt_text, steps=steps, checkpoint_json=checkpoint_json_str)
@@ -570,7 +637,14 @@ async def chat(payload: ChatRequest):
             "checkpoint": eval_res,
             "checkpoint_json": checkpoint_json_str,
             "task": task_info,
-            "recalled_memories": []
+            "recalled_memories": [],
+            "phase1_pipeline": {
+                "manager_latency_ms": manager_latency_ms,
+                "synthesizer_latency_ms": synthesizer_latency_ms,
+                "synthesizer_triggered": use_synthesizer,
+                "manager_steps": len(manager_steps),
+                "final_steps": len(steps)
+            }
         }
 
     # 1. L1 Semantic Vector Cache check (sub-3ms response for semantically similar queries)

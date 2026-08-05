@@ -559,24 +559,83 @@ export function useFridaySocket(): UseFridaySocketReturn {
     };
   }, []);
 
-  const sendTurn = useCallback(
-    (prompt: string) => {
-      if (!prompt.trim()) return;
-
-// Clear proactive window timer if active
+  // Special command handler - immediate stop/pause/mute
+  const handleSpecialCommand = useCallback((command: string) => {
+    console.log("[Special Command]", command);
+    
+    // Immediately stop all audio
+    stopAudio();
+    hasEndedRef.current = false;
+    
+    // Clear all timers
     if (proactiveWindowTimerRef.current) {
       clearTimeout(proactiveWindowTimerRef.current);
       proactiveWindowTimerRef.current = null;
     }
     proactiveWindowActiveRef.current = false;
-
-    // Dismiss smart approval if active
+    
     if (smartApprovalTimerRef.current) {
       clearTimeout(smartApprovalTimerRef.current);
       smartApprovalTimerRef.current = null;
     }
     smartApprovalActiveRef.current = false;
     setSmartApproval(null);
+    
+    if (taskTimerRef.current) {
+      clearInterval(taskTimerRef.current);
+      taskTimerRef.current = null;
+    }
+    
+    // Stop any active listening
+    if (recognitionRef.current) {
+      try { recognitionRef.current.stop(); } catch {}
+      recognitionRef.current = null;
+    }
+    if (mediaRecorderRef.current) {
+      try { mediaRecorderRef.current.stop(); } catch {}
+      mediaRecorderRef.current = null;
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach(track => track.stop());
+      mediaStreamRef.current = null;
+    }
+    
+    // Reset all state to idle
+    setOrbState("idle");
+    setLiveTranscript("");
+    liveTranscriptRef.current = "";
+    setSmartApproval(null);
+    setCheckpointInfo(null);
+    setProactiveBriefing(null);
+    setActiveTask(null);
+    
+    // Send cancel to backend if connected
+    if (socketRef.current && socketRef.current.readyState === WebSocket.OPEN) {
+      socketRef.current.send(JSON.stringify({ type: "cancel_stream" }));
+    }
+    
+    // Play stop tone
+    audioTones.playPttRelease();
+  }, [stopAudio]);
+
+  const sendTurn = useCallback(
+    (prompt: string) => {
+      if (!prompt.trim()) return;
+
+      // Check for special commands - immediate stop/pause/mute
+      const specialCommands = ["pause", "stop", "mute"];
+      const normalizedPrompt = prompt.trim().toLowerCase();
+      if (specialCommands.includes(normalizedPrompt)) {
+        handleSpecialCommand(normalizedPrompt);
+        return;
+      }
+
+      // Clear proactive window timer if active
+      if (proactiveWindowTimerRef.current) {
+        clearTimeout(proactiveWindowTimerRef.current);
+        proactiveWindowTimerRef.current = null;
+      }
+      proactiveWindowActiveRef.current = false;
 
       // Dismiss smart approval if active
       if (smartApprovalTimerRef.current) {
